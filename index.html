@@ -203,6 +203,7 @@ const FAM={me:null,owner:null,members:[],ai:null};window.__fam=FAM;
 let readyRes;const READY=new Promise(r=>readyRes=r);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let STATUS=null;
 // ---- sign-in screen: name (or email) and password only. Accounts are made by the owner in Supabase; no sign-up, no email links ----
 const DOM=(CFG.userDomain||'family.local').replace(/^@/,'');
 const toEmail=n=>{n=String(n||'').trim().toLowerCase();return n.includes('@')?n:n.replace(/\s+/g,'')+'@'+DOM};
@@ -211,17 +212,22 @@ function pw(id,label,ac){return `<label class="field" style="margin-top:12px"><s
 function eyes(el){el.querySelectorAll('[data-eye]').forEach(b=>b.onclick=()=>{const i=$(b.dataset.eye);i.type=i.type==='password'?'text':'password'})}
 function showLogin(msg){document.body.classList.add('login');let el=$('login');if(!el){el=document.createElement('div');el.id='login';document.body.prepend(el)}
  el.innerHTML=`<div class="wrap" style="padding:0 12px"><div class="card hl" style="margin-top:28px;max-width:460px;margin-left:auto;margin-right:auto"><h2>Sign in</h2><p class="hint">Use the name and password the owner set for you.</p>
- <form id="lg-f" novalidate><label class="field" style="margin-top:12px"><span>Name</span><input id="lg-name" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
- ${pw('lg-pw','Password','current-password')}
+ <div class="chips" id="lg-who" style="margin-top:10px"></div><form id="lg-f" method="post" action="#" novalidate><label class="field" style="margin-top:12px"><span>Name</span><input id="lg-name" name="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+ ${pw('lg-pw','Password','current-password').replace('<input id="lg-pw"','<input id="lg-pw" name="password"')}
  <button class="btn" id="lg-go" type="submit" style="margin-top:14px;width:100%">Sign in</button></form>
  <p class="hint" id="lg-st" role="status" aria-live="polite" style="margin-top:10px">${esc(msg||'')}</p>
- <p class="hint" style="margin-top:4px">Forgot your password? Ask the owner to set a new one.</p></div></div>`;
+ <p class="hint" id="lg-help" style="margin-top:4px">Forgot your password? The owner can set a new one in Family accounts.</p></div></div>`;
  eyes(el);const st=t=>$('lg-st').textContent=t;
+ try{const last=localStorage.getItem('ht-user');if(last)$('lg-name').value=last}catch(e){}
+ const names=n=>{const box=$('lg-who');if(!box||!n?.length)return;box.innerHTML='<span class="hint" style="width:100%">Tap your name</span>'+n.map(x=>`<button type="button" class="chip" data-lgwho="${esc(x)}">${esc(x)}</button>`).join('');
+  box.querySelectorAll("[data-lgwho]").forEach(b=>b.onclick=()=>{$('lg-name').value=b.dataset.lgwho;box.querySelectorAll("[data-lgwho]").forEach(c=>c.classList.toggle('on',c===b));$('lg-pw').focus()});
+  const cur=$('lg-name').value.trim().toLowerCase();box.querySelectorAll("[data-lgwho]").forEach(c=>c.classList.toggle('on',c.dataset.lgwho===cur))};
+ if(STATUS)names(STATUS.names);else adm({action:'status'}).then(r=>{if(r.error){const h=$('lg-help');if(h)h.innerHTML='<b>First time here?</b> The page can’t reach its account helper yet, so the Set up admin screen can’t open. Deploy <b>health-admin</b> in Supabase (README step 3), turn off Verify JWT, then reload this page.';return}STATUS=r;if(r.needsAdmin&&!entered&&$('lg-f')){showSetupAdmin();return}names(r.names)});
  $('lg-f').onsubmit=async ev=>{ev.preventDefault();const n=$('lg-name').value.trim(),p1=$('lg-pw').value;
   if(!n){st('Enter your name.');$('lg-name').focus();return}if(!p1){st('Enter your password.');$('lg-pw').focus();return}
   const go=$('lg-go');go.disabled=true;st('One moment…');
-  try{const r=await sb.auth.signInWithPassword({email:toEmail(n),password:p1});
-   if(r.error)st(/invalid/i.test(r.error.message)?'That name and password don’t match.':/confirm/i.test(r.error.message)?'This account isn’t switched on yet. Ask the owner to confirm it in Supabase.':/rate|many/i.test(r.error.message)?'Too many tries. Wait a few minutes and try again.':'That didn’t go through: '+r.error.message)}
+  try{const r=await sb.auth.signInWithPassword({email:toEmail(n),password:p1});if(!r.error){try{localStorage.setItem('ht-user',n.toLowerCase())}catch(e){}}
+   if(r.error)st(/invalid/i.test(r.error.message)?(STATUS?.needsAdmin===false?'That name and password don’t match. If you forgot the password, the owner can set a new one in Family accounts.':'No account with that name yet. The first account is made on the Set up admin screen.'):/confirm/i.test(r.error.message)?'This account isn’t switched on yet. Ask the owner to confirm it in Supabase.':/rate|many/i.test(r.error.message)?'Too many tries. Wait a few minutes and try again.':'That didn’t go through: '+r.error.message)}
   catch(e){st('That didn’t go through. Check your connection and try again.')}
   go.disabled=false}}
 // ---- family accounts through the health-admin Edge Function (service key stays on the server) ----
@@ -234,12 +240,12 @@ const nameOf=e=>String(e||'').endsWith('@'+DOM)?e.slice(0,-(DOM.length+1)):e;
 function showSetupAdmin(){document.body.classList.add('login');let el=$('login');if(!el){el=document.createElement('div');el.id='login';document.body.prepend(el)}
  el.innerHTML=`<div class="wrap" style="padding:0 12px"><div class="card hl" style="margin-top:28px;max-width:460px;margin-left:auto;margin-right:auto"><h2>Set up admin</h2><p class="hint">Nobody has set up this tracker yet. Pick the sign-in name and password for the owner. This screen works once, then locks.</p>
  <form id="sa-f" novalidate><label class="field" style="margin-top:12px"><span>Your sign-in name</span><input id="sa-name" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
- ${pw('sa-pw','Password (8 or more characters)','new-password')}${pw('sa-pw2','Type it again','new-password')}
+ ${pw('sa-pw','Password (8 or more characters)','new-password')}<p class="hint" style="margin-top:6px">Tap the eye to check what you typed.</p>
  <button class="btn" id="sa-go" type="submit" style="margin-top:14px;width:100%">Make me the admin</button></form>
  <p class="hint" id="sa-st" role="status" aria-live="polite" style="margin-top:10px"></p></div></div>`;
  eyes(el);const st=t=>$('sa-st').textContent=t;
- $('sa-f').onsubmit=async ev=>{ev.preventDefault();const n=$('sa-name').value.trim(),p1=$('sa-pw').value,p2=$('sa-pw2').value;
-  if(!n){st('Enter a sign-in name.');return}if(p1.length<8){st('Use 8 or more characters for the password.');return}if(p1!==p2){st('The two passwords don’t match.');return}
+ $('sa-f').onsubmit=async ev=>{ev.preventDefault();const n=$('sa-name').value.trim(),p1=$('sa-pw').value;
+  if(!n){st('Enter a sign-in name.');return}if(p1.length<8){st('Use 8 or more characters for the password.');return}
   $('sa-go').disabled=true;st('Setting up…');const email=toEmail(n);const r=await adm({action:'setup',email,password:p1});
   if(r.error){st(r.error);$('sa-go').disabled=false;return}
   st('Signing you in…');const s2=await sb.auth.signInWithPassword({email,password:p1});if(s2.error){showLogin('Your admin account is ready. Sign in with it.')}}}
@@ -268,12 +274,12 @@ window.__admin=async()=>{let el=$('fam-adm');if(!el){el=document.createElement('
 // ---- change password, for the signed-in person ----
 window.__chpw=()=>{let el=$('chpw');if(!el){el=document.createElement('div');el.id='chpw';el.className='ov';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','cp-h');document.body.append(el)}
  el.innerHTML=`<div class="ovb"><div class="ovh"><h2 id="cp-h">Change password</h2><button class="x" type="button" data-cpx aria-label="Close">×</button></div>
- <form id="cp-f" novalidate>${pw('cp-old','Current password','current-password')}${pw('cp-new','New password (8 or more characters)','new-password')}${pw('cp-new2','Type it again','new-password')}
+ <form id="cp-f" novalidate>${pw('cp-old','Current password','current-password')}${pw('cp-new','New password (8 or more characters)','new-password')}
  <button class="btn" id="cp-go" type="submit" style="margin-top:14px;width:100%">Save new password</button></form><p class="hint" id="cp-st" role="status" aria-live="polite" style="margin-top:10px"></p></div>`;
  el.classList.add('v');eyes(el);$('cp-old').focus();const st=t=>$('cp-st').textContent=t;
  el.querySelector('[data-cpx]').onclick=()=>el.classList.remove('v');el.onclick=e=>{if(e.target===el)el.classList.remove('v')};
- $('cp-f').onsubmit=async ev=>{ev.preventDefault();const o=$('cp-old').value,n1=$('cp-new').value,n2=$('cp-new2').value;
-  if(!o){st('Enter your current password.');return}if(n1.length<8){st('Use 8 or more characters for the new password.');return}if(n1!==n2){st('The two new passwords don’t match.');return}
+ $('cp-f').onsubmit=async ev=>{ev.preventDefault();const o=$('cp-old').value,n1=$('cp-new').value;
+  if(!o){st('Enter your current password.');return}if(n1.length<8){st('Use 8 or more characters for the new password.');return}
   const go=$('cp-go');go.disabled=true;st('One moment…');
   try{const {data}=await sb.auth.getSession();const email=data.session?.user?.email;
    const chk=await sb.auth.signInWithPassword({email,password:o});
@@ -295,7 +301,7 @@ async function enter(session){const u=session.user;
  catch(e){showLogin('Your log couldn’t be reached: '+(e?.message||'try again'))}}
 let entered=false;
 sb.auth.onAuthStateChange((ev,session)=>{if(session&&!entered){entered=true;setTimeout(()=>enter(session),0)}if(ev==='SIGNED_OUT'){entered=false;showLogin()}});
-sb.auth.getSession().then(async({data})=>{if(data.session)return;showLogin();const r=await adm({action:'status'});if(r.needsAdmin&&!entered)showSetupAdmin()});
+sb.auth.getSession().then(({data})=>{if(!data.session)showLogin()});
 window.__signOut=()=>sb.auth.signOut().then(()=>location.reload());
 // ---- db: same paths as the Claude page ----
 // '' prefix = the owner's log; 'people/<id>/…' = that member's log; 'people' = member setup answers
@@ -632,7 +638,7 @@ function renderWeek(){const m=monday(cur),t=today(),wn=weekNo(cur);const sc=week
   const ws=d.workout==='full'?'done':d.workout==='min'?'15-min':d.workout==='alt'?(d.alt||'other activity'):d.workout==='missed'?'missed':'';
   h+=`<div class="day ${s===t?'today':''}"><div class="d">${DN[dow(s)]}<br><small class="hint">${nice(s)}</small></div><div>${esc(typeName(p))}${ws?` · <b>${ws}</b>`:''}<small class="hint">${d.steps?fmt(d.steps)+' steps · ':''}${d.water?d.water+(d.water==1?' glass':' glasses'):''}${d.weight?' · '+d.weight+' kg':''}</small></div><div>${v===null?'<span class="dot"></span>':`<span class="dot ${cls(v)}"></span> ${v}%`}</div></div>`}
  h+=`</div></div>`;
- h+=`<div class="card"><h2>Review my week with Claude</h2><p class="hint">Claude reads this week’s and last week’s log and plans next week around what actually happened.</p><button class="btn" id="rev">Review my week</button><p class="hint" id="revst"></p><div class="review" id="revout"></div></div>`;
+ h+=`<div class="card"><h2>Review my week${AION?' with Claude':''}</h2><p class="hint">${AION?'Claude reads':'The page reads'} this week’s and last week’s log and plans next week around what actually happened.</p><button class="btn" id="rev">Review my week</button><p class="hint" id="revst"></p><div class="review" id="revout"></div></div>`;
  $('view').innerHTML=h;
  const r=weeks[m]?.review;if(r){$('revout').textContent=r;$('revst').textContent='Saved review from '+new Date(weeks[m].reviewAt).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}}
 
@@ -769,7 +775,7 @@ function srcs(list){const el=$('stylesrc');if(!el)return;el.textContent='';const
  el.append('Sources: ');ok.forEach((x,i)=>{const a=document.createElement('a');a.href=x.url;a.target='_blank';a.rel='noopener';a.textContent=x.title||x.url;el.append(a);if(i<ok.length-1)el.append(' · ')})}
 async function setReco(id,obj){reco={...reco,[id]:obj};if(!db||!ready)return;try{await DB.doc('reco/'+id).set(obj)}catch(e){flash('Could not save')}}
 function logSummary(n){const rows=[];for(const s of lastN(n).reverse()){if(!hasLog(s))continue;const d=D(s),p=planFor(s);rows.push({date:s,plan:typeName(p),score:scoreDay(s),workout:d.workout||null,ex:d.ex||null,steps:d.steps||null,water:d.water||0,bed:d.bed||null,wake:d.wake||null,energy:d.energy||null,weight:d.weight||null,waist:d.waist||null,pushups:d.pushups||null,ticks:Object.keys(d.t||{}).filter(k=>d.t[k]),food:(()=>{const e=eatenDay(s);return e.count?{meals:e.count,...Object.fromEntries(NK.map(k=>[k,Math.round(e.n[k]*10)/10]))}:null})(),medsTaken:Object.keys(d.med||{}).filter(k=>d.med[k]).length,medsDue:activeMeds(s).reduce((a,m)=>a+(m.slots||[]).length,0),insteadOfWorkout:d.workout==='alt'?(d.alt||'other activity'):null,timeline:(d.acts||[]).map(a=>a.t+' '+(a.k==='other'?(a.n||'other'):ALBL[a.k]||a.k)).join('; ')||null,note:(d.note||'').slice(0,300)})}return rows}
-async function askReco(){const st=$('recost'),out=$('recoout'),btn=$('reco');const sample=await use('sample');if(!sample){st.textContent='Claude isn’t set up for this page yet.';return}
+async function askReco(){const st=$('recost'),out=$('recoout'),btn=$('reco');const sample=await use('sample');if(!sample){st.textContent='The Right now list above already updates by itself each time you log.';return}
  const A=ruleAdvice();
  const prompt=`${COACH}
 Today is ${today()}, phase: ${phase(today()).name}. Weight target today: ${wTarget(today())} kg. Milestones done: ${JSON.stringify(Object.keys(miles).filter(k=>miles[k]))}. Medicines ${PR.he} logs (prescribed or agreed with ${PR.his} doctor): ${JSON.stringify(activeMeds(today()).map(m=>({name:m.name,kind:m.kind,slots:m.slots})))}. Blood report items and whether discussed with a doctor: ${JSON.stringify((health.items||[]).map(x=>({name:x.name,status:x.value,discussed:!!hstat[x.id]?.done})))}. Re-test: ${JSON.stringify(health.retest||null)}.
@@ -785,7 +791,7 @@ Base every line on ${PR.his} log. Keep within ${PR.his} vegetarian diet${PR.diet
  btn.disabled=true;st.textContent='Claude is reading your last 4 weeks…';out.textContent='';
  try{const r=await sample(prompt,{modelTier:'default',onText:({text})=>{out.textContent=text}});out.textContent=r.text;await setReco('latest',{text:r.text,at:new Date().toISOString()});st.textContent='Updated just now and saved.'}
  catch(e){st.textContent=e?.code==='rate_limited'?'Too many requests just now. Try again in a few minutes.':'That did not come through. Try again later.'}finally{const b=$('reco');if(b)b.disabled=false}}
-async function askStyle(){const st=$('stylest'),out=$('styleout'),btn=$('style');const sample=await use('sample');if(!sample){st.textContent='Claude isn’t set up for this page yet.';return}
+async function askStyle(){const st=$('stylest'),out=$('styleout'),btn=$('style');const sample=await use('sample');if(!sample){const tx=ruleStyle();out.textContent=tx;srcs([]);await setReco('style',{text:tx,at:new Date().toISOString()});st.textContent='Made from your style profile just now.';return}
  if(!prof.undertone&&!prof.tone){st.textContent='Pick your undertone or skin tone first.';return}
  let web=false;try{web=!!(await sample.limits())?.webSearch}catch(e){}
  const w=weights(),lw=w.length?w[w.length-1][1]:PR.w0;
@@ -811,7 +817,7 @@ function renderCare(){
  if(careSub==='meds'&&medPrefill){const n=$('m-name');if(n&&!n.value)n.value=medPrefill;medPrefill=''}}
 function adviceHtml(){const A=ruleAdvice(),rl=reco.latest;
  return `<div class="card adv"><h2>Right now</h2>${Object.entries(A).filter(([,v])=>v.length).map(([k,v])=>`<h3>${k}</h3><ul>${v.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`).join('')}</div>
- <div class="card"><h2>Ask Claude to update your plan</h2><p class="hint">Claude reads your last 4 weeks, your medicine log and your report notes, and suggests changes to exercise, food, sleep and skin, plus questions for your doctor. It doesn't prescribe medicines or doses.</p><button class="btn" id="reco">Update my recommendations</button><p class="hint" id="recost">${rl?'Last updated '+when(rl.at):''}</p><div class="review" id="recoout"></div></div>`}
+ <div class="card" ${AION===false?'hidden':''}><h2>Ask Claude to update your plan</h2><p class="hint">Claude reads your last 4 weeks, your medicine log and your report notes, and suggests changes to exercise, food, sleep and skin, plus questions for your doctor. It doesn't prescribe medicines or doses.</p><button class="btn" id="reco">Update my recommendations</button><p class="hint" id="recost">${rl?'Last updated '+when(rl.at):''}</p><div class="review" id="recoout"></div></div>`}
 // medicines
 function medForm(){const m=medEdit?(meds.items||[]).find(x=>x.id===medEdit)||{}:{};const sl=m.slots||[];const ck=(n,v,on)=>`<button type="button" class="chip sm ${on?'on':''}" data-mf="${n}|${esc(v)}">${esc(v)}</button>`;
  return `<div class="card hl" id="mform"><h2>${medEdit?'Edit '+esc(m.name):'Add a medicine or supplement'}</h2>
@@ -852,6 +858,7 @@ function medSubmit(){const name=$('m-name').value.trim();if(!name){$('mmsg').tex
 // doctor
 function doctorHtml(){const t=today(),it=health.items||[];let h='';
  if(!it.length)h+=ISA()?`<div class="card"><p class="hint">Your report notes are loading.</p></div>`:'';
+ if(!ISA())h+=labHtml();
  if(!ISA())h+=`<div class="card"><h2>${it.length?'Add a newer report':'Add your blood report'}</h2><p class="hint">Take a clear photo of each page. Claude lists the results outside the normal range with a question to ask your doctor. It suggests no medicine or dose.</p><label class="chip" style="cursor:pointer;display:inline-flex;margin-top:6px">Read a report photo<input type="file" accept="image/*" data-report="1" style="display:none"></label><p class="hint" id="rpst"></p></div>`;
  else{const done=it.filter(x=>hstat[x.id]?.done).length;
   h+=`<div class="card"><h2>Blood report, ${health.date?nice(health.date)+' '+health.date.slice(0,4):''}</h2><p class="hint">${done} of ${it.length} discussed with a doctor. For each one, ask the question, tick it, and write what the doctor said. If they prescribe something, add it to Medicines.</p>`;
@@ -1017,9 +1024,9 @@ function foodWeekHtml(){const m=monday(cur),t=today();let rows='',acc=zeroN(),nd
  let h=`<div class="card"><h2>This week’s menu</h2><p class="hint">Days ahead use what you’ve eaten so far; they change as you log.</p><div class="days">${rows}</div></div>`;
  h+=`<div class="card"><h2>Your week so far</h2>${nd?nBars(avg,'average of '+nd+' logged days')+(low.length?`<p class="warn">Short this week: ${esc(low.join(', '))}. The coming meals lean towards foods rich in these.</p>`:'<p>No big gaps this week.</p>'):'<p class="hint">Log at least 3 meals on a day to see your weekly averages.</p>'}
  ${top.length?`<h3>Most eaten</h3><ul>${top.map(([n,c])=>`<li>${esc(n)}: ${c} times</li>`).join('')}</ul>`:''}</div>`;
- h+=`<div class="card"><h2>Ask Claude about my food week</h2><p class="hint">Claude reads your logged meals for the last 7 days against your targets and your report, and suggests changes.</p><button class="btn" id="frev">Review my food</button><p class="hint" id="frevst">${reco.food?'Last updated '+when(reco.food.at):''}</p><div class="review" id="frevout">${reco.food?esc(reco.food.text):''}</div></div>`;
+ h+=`<div class="card"><h2>${AION?'Ask Claude about my food week':'Review my food week'}</h2><p class="hint">Claude reads your logged meals for the last 7 days against your targets and your report, and suggests changes.</p><button class="btn" id="frev">Review my food</button><p class="hint" id="frevst">${reco.food?'Last updated '+when(reco.food.at):''}</p><div class="review" id="frevout">${reco.food?esc(reco.food.text):''}</div></div>`;
  return h}
-async function analyseFood(slot,{file,text}){const st=$('fs-'+slot);const sample=await use('sample');if(!sample){st.textContent='Claude isn’t set up for this page yet.';return}
+async function analyseFood(slot,{file,text}){const st=$('fs-'+slot);const sample=await use('sample');if(!sample){if(text){localFoodLog(slot,text);return}st.textContent='Photo reading isn’t switched on for this page. Tap Describe it and write what was on the plate, like 2 roti, 1 katori dal, half katori rice.';return}
  if(file){let lim=null;try{lim=await sample.limits()}catch(e){}if(!lim?.images){st.textContent='Photos can’t be read in this view. Use Describe it instead.';return}}
  const prompt=`Estimate the nutrition of a meal eaten by an Indian ${PR.male?'man':'woman'} on a vegetarian diet${PR.diet==='veg'?' without eggs':' that allows eggs'}. ${file?'The photo shows the meal.':''} ${text?'He describes it as: "'+text.slice(0,300).replace(/"/g,"'")+'".':''}
 Identify each dish, estimate the portion in household units (rotis, katoris, grams), and estimate the nutrients of everything shown or described, using Indian food tables.
@@ -1032,7 +1039,7 @@ Units: kcal; protein p, carbs c, fat f, fibre fib, omega-3 o3 in grams; iron fe,
   const name=String(r.dish||'Meal').slice(0,80)+(Array.isArray(r.items)&&r.items.length?': '+r.items.slice(0,6).map(x=>`${String(x.name||'').slice(0,30)} (${String(x.portion||'').slice(0,20)})`).join(', '):'');
   change(cur,d=>{d.food={...(d.food||{}),[slot]:{src:file?'photo':'text',name,n,conf:['low','medium','high'].includes(r.confidence)?r.confidence:'',note:String(r.note||'').slice(0,160),at:new Date().toISOString()}}});render()}
  catch(e){st.textContent=e?.code==='image_rejected'?'That photo couldn’t be read. Try a smaller one.':e?.code==='rate_limited'?'Too many requests just now. Try again in a few minutes.':e?.code==='not_granted'?'Claude wasn’t allowed to read the page.':'That didn’t come through. Try again.'}}
-async function foodReview(){const st=$('frevst'),out=$('frevout'),btn=$('frev');const sample=await use('sample');if(!sample){st.textContent='Claude isn’t set up for this page yet.';return}
+async function foodReview(){const st=$('frevst'),out=$('frevout'),btn=$('frev');const sample=await use('sample');if(!sample){const tx=ruleFoodReview();out.textContent=tx;await setReco('food',{text:tx,at:new Date().toISOString()});st.textContent='Worked out from your logged meals just now.';return}
  const rows=[];for(const s of lastN(7).reverse()){const f=D(s).food;if(!f)continue;rows.push({date:s,meals:Object.fromEntries(Object.entries(f).map(([k,v])=>[k,{name:v.name,n:Object.fromEntries(NK.map(x=>[x,Math.round((v.n?.[x]||0)*10)/10]))}]))})}
  const prompt=`${COACH}
 His daily nutrient targets: ${JSON.stringify(NT)} (units: kcal; g for p,c,f,fib,o3; mg for fe,ca,vc,zn,mg,k; µg for b12,d,fol).
@@ -1243,7 +1250,7 @@ async function saveSetup(){const st=$('q-st'),v=id=>($('q-'+id)?.value??'').trim
  const old=(MYKEY?PEOPLE[MYKEY]:OWN_ANS())||{};q.start=old.start||today();q.setupAt=old.setupAt||new Date().toISOString();
  st.textContent='Saving…';try{await db.doc('people/'+(MYKEY||'me')).set(q);if(MYKEY)PEOPLE[MYKEY]=q;else if(window.__fam.owner)window.__fam.owner.answers=q;SETUP=false;setupEdit=false;startProfile(MYKEY)}catch(e){st.textContent='That didn’t save. Try again.'}}
 // a blood report from a photo
-async function readReport(file){const st=$('rpst');const sample=await use('sample');if(!sample){st.textContent='Claude isn’t set up for this page yet.';return}
+async function readReport(file){const st=$('rpst');const sample=await use('sample');if(!sample){st.textContent='Photo reading isn’t switched on for this page. Type each result in the box below instead.';$('lab-v')?.focus();return}
  let lim=null;try{lim=await sample.limits()}catch(e){}if(!lim?.images){st.textContent='Photos can’t be read in this view.';return}
  st.textContent='Claude is reading your report…';
  const prompt=`This is a photo of a blood test report. List only the results outside the normal range. Reply with only this JSON: {"date":"YYYY-MM-DD or empty","items":[{"name":"test name","value":"result with unit and low or high","range":"normal range as printed","note":"one short plain line on what it usually means","ask":"one question to ask the doctor about it"}],"normal":"one line naming the main tests that were normal"}. Do not suggest any medicine or dose. If it is not a lab report, reply {"none":true}.`;
@@ -1272,7 +1279,7 @@ function whLines(o){const L=[];const ws={full:'did the full workout',min:'did th
 function whPreview(){const L=whLines(whOut);
  return `<div class="tip" style="margin-top:10px"><b>For ${nice(whOut.date)}${whOut.date===today()?' (today)':''}, I’ll log:</b><ul class="msgs">${L.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="chips"><button class="chip ok" id="wh-save">Save to my log</button><button class="chip" id="wh-cancel">Cancel</button></div></div>`}
 async function whRead(text,day,src){const st=$(src==='note'?'note-st':'wh-st');if(!text.trim()){st.textContent='Write what happened first.';return}
- const sample=await use('sample');if(!sample){st.textContent='Asking Claude is not available here, so type the numbers in their boxes instead.';return}
+ const sample=await use('sample');
  const t=today(),p=planFor(day),lo=add(t,-30)<START?START:add(t,-30);
  const prompt=`Today is ${t}, a ${DL[dow(t)]}. A person keeping a health log wrote this about ${day}, a ${DL[dow(day)]}: "${text.slice(0,600).replace(/"/g,"'")}".
 Their plan that day: ${typeName(p)}${p.type==='workout'||p.type==='makeup'?' at '+tm12(hm(PR.wo)):''}. They are vegetarian${PR.diet==='veg'?', no eggs':', eggs allowed'}, in India.
@@ -1283,8 +1290,8 @@ acts: times they did things that day, each {"k":"one of wake, bf, work, lunch, r
 meals: what they ate, each {"slot":"one of wake, bf, mid, lunch, eve, post, din","name":"the food with portions","n":{"kcal":0,"p":0,"c":0,"f":0,"fib":0,"fe":0,"ca":0,"b12":0,"d":0,"vc":0,"fol":0,"zn":0,"mg":0,"k":0,"o3":0}}, nutrients estimated from Indian food tables (kcal; g for p,c,f,fib,o3; mg for fe,ca,vc,zn,mg,k; µg for b12,d,fol).
 note: one short line for anything else worth keeping, like how they felt, or empty.
 Only include what the text says; leave the rest null or empty.`;
- st.textContent='Claude is reading it…';
- try{const r=await sample.json(prompt,{modelTier:'default',cache:false});if(!r||typeof r!=='object'){st.textContent='That didn’t come through. Try again.';return}
+ st.textContent=sample?'Claude is reading it…':'Reading it…';
+ try{const r=sample?await sample.json(prompt,{modelTier:'default',cache:false}):localWh(text,day);if(!r||typeof r!=='object'){st.textContent='That didn’t come through. Try again.';return}
   const num=(v,a,b)=>{const x=Number(v);return v!==null&&v!==''&&v!==undefined&&isFinite(x)&&x>=a&&x<=b?x:null},hhmm=v=>typeof v==='string'&&/^([01]?\d|2[0-3]):[0-5]\d$/.test(v)?v.padStart(5,'0'):null,T=(v,n)=>String(v??'').slice(0,n);
   let date=/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?r.date:day;if(date<lo||date>t)date=day;
   const o={date,workout:['full','min','missed','alt'].includes(r.workout)?r.workout:null,alt:T(r.alt,60),steps:num(r.steps,0,100000),water:num(r.water,0,30),wake:hhmm(r.wake),bed:hhmm(r.bed),energy:num(r.energy,1,5),weight:num(r.weight,30,250),
@@ -1374,6 +1381,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.dataset.e){change(cur,d=>{d.energy=+b.dataset.e});render();return}
  if(b.dataset.ws){const p=planFor(cur);change(cur,d=>{d.workout=d.workout===b.dataset.ws?null:b.dataset.ws;d.wtype=d.workout==='full'?p.kind:d.workout==='min'?'min':null});render();return}
  if(b.id==='rev'){review();return}
+ if(b.id==='lab-add'){labAdd();return}
  if(b.id==='xls'){exportXlsx();return}
  if(b.id==='xjson'){exportJson();return}
 });
@@ -1409,7 +1417,7 @@ function route(){const h=location.hash.slice(1);const sub={care:'advice',meds:'m
 // ---------- Claude review ----------
 let COACH=``;
 async function review(){const btn=$('rev'),st=$('revst'),out=$('revout');const sample=await use('sample');
- if(!sample){st.textContent='Claude isn’t set up for this page yet.';return}
+ if(!sample){const m=monday(cur),tx=ruleReview(m);out.textContent=tx;await setWeek(m,{review:tx,reviewAt:new Date().toISOString()});st.textContent='Worked out from your log just now and saved with this week.';return}
  const m=monday(cur),rows=[];for(let i=-7;i<7;i++){const s=add(m,i);if(s<START||s>today())continue;const d=D(s),p=planFor(s);
   rows.push({date:s,day:DN[dow(s)],plan:typeName(p),mode:p.mode,score:scoreDay(s),workout:d.workout||null,ex:d.ex||null,rounds:d.rounds||null,steps:d.steps||null,stepGoal:stepGoal(s),water:d.water||0,bed:d.bed||null,wake:d.wake||null,energy:d.energy||null,weight:d.weight||null,waist:d.waist||null,ticks:Object.keys(d.t||{}).filter(k=>d.t[k]),note:(d.note||'').slice(0,300)})}
  const nm=add(m,7);
@@ -1451,6 +1459,161 @@ async function exportJson(){const st=$('xjsonst');const dl=await use('downloads'
  if(ISA()&&A0)docs['plan/custom']={WT:A0.WT,MILE:A0.MILE,MNAME:A0.MNAME,goalTxt:ASH.goalTxt};
  const data=new TextEncoder().encode(JSON.stringify({kind:'health-tracker-export',v:1,at:new Date().toISOString(),answers,docs}));
  try{await dl.save({filename:`Health tracker export ${PR.name} ${today()}.json`,data});st.textContent='Saved. Open your new tracker page and use Import on its first screen.'}catch(e){st.textContent=e?.code==='declined'?'Download cancelled.':'The download did not go through.'}}
+// ---------- works with no AI: food text, written updates, reports, reviews and style by rules ----------
+let AION=null;setTimeout(()=>use('sample').then(s=>{AION=!!s;if(AION===false&&ready)render()}).catch(()=>{AION=false}),0);
+Object.assign(FD,{
+ radish:['Radish, 100 g',[16,.7,3.4,.1,1.6,.3,25,0,0,15,25,.3,10,233,0]],amla:['Amla',[22,.4,5,.3,2,.2,13,0,0,300,3,.1,5,100,0]],
+ achar:['Pickle, 1 tsp',[25,.2,1,2.3,.4,.2,5,0,0,1,1,0,2,20,.01]],cucumber:['Cucumber',[16,.7,3.6,.1,.5,.3,16,0,0,3,7,.2,13,150,0]],
+ paratha:['Plain paratha',[180,4,25,7,3,1.3,15,0,0,0,14,.8,35,120,.03]],aparatha:['Aloo paratha',[260,5.5,36,10,3.5,1.6,20,0,0,6,20,.9,40,280,.03]],
+ dosa:['Plain dosa',[170,4,28,4.5,1.5,.9,15,0,0,0,15,.5,20,90,.02]],mdosa:['Masala dosa',[300,6,45,10,4,1.6,30,0,0,8,25,.8,40,380,.03]],
+ vada:['Medu vada',[140,4.5,13,8,2,1,15,0,0,0,25,.5,25,110,.02]],thepla:['Methi thepla',[120,3.5,16,5,2.5,1.3,40,0,0,2,20,.6,30,140,.03]],
+ dhokla:['Dhokla, 2 pieces',[150,6,22,4,2,1.3,30,0,0,1,45,.7,40,180,.02]],poori:['Poori',[100,1.8,11,5.5,.8,.6,6,0,0,0,6,.3,9,35,.02]],
+ bhindi:['Bhindi sabzi',[100,2.5,9,6,4,.8,90,0,0,16,60,.6,50,300,.03]],aloo:['Aloo sabzi',[150,2.5,22,6,2.5,.8,15,0,0,15,20,.4,30,450,.03]],
+ kadhi:['Kadhi, 1 katori',[120,5,10,6.5,1,.6,150,.4,0,1,15,.6,20,200,.03]],raita:['Raita, 1 katori',[70,4,6,3,.6,.1,140,.4,0,3,10,.6,15,220,.02]],
+ lassi:['Sweet lassi, 1 glass',[200,7,30,6,0,.1,250,.8,0,1,10,1,25,330,.03]],biscuit:['Biscuits, 2',[90,1.2,13,3.6,.4,.5,5,0,0,0,3,.1,5,25,0]],
+ sweet:['Sweet, 1 piece',[150,2.5,22,6,.3,.4,40,.1,0,0,3,.2,8,60,0]],samosa:['Samosa',[260,4,28,15,2.5,1.2,15,0,0,4,15,.4,20,240,.03]],
+ bread:['Bread, 1 slice',[75,2.5,14,1,1.2,.9,30,0,0,0,30,.2,8,35,0]],pbutter:['Peanut butter, 1 tbsp',[95,4,3,8,1,.3,7,0,0,0,15,.4,25,105,0]],
+ cornfl:['Cornflakes with milk',[230,8,40,4,1.5,5,260,1,.1,5,80,1,30,400,.02]],sprout:['Sprouts, 1 katori',[70,5,12,.5,2.5,1.1,20,0,0,10,65,.6,25,200,.02]],
+ moong:['Moong dal, 1 katori',[120,7.5,18,2.5,4,1.4,25,0,0,1,110,.9,45,330,.04]],coffee:['Coffee with milk',[60,2,7,2,0,.1,60,.2,0,0,2,.2,10,120,0]],
+ chicken:['Chicken curry, 1 katori',[240,22,6,14,1,1.3,30,.3,.1,3,10,1.8,30,350,.1]],fish:['Fish curry, 1 katori',[200,20,5,11,1,1,40,2,4,3,15,.8,35,400,.6]]});
+const FM={egg:['pc',1],oil:['tsp',1],onitom:['kat',1],mroti:['pc',1],roti:['pc',1],ragi:['pc',1],curd:['kat',1],milk:['glass',1],paneer:['g',100],tofu:['g',100],soya:['g',50],hcurd:['g',200],whey:['pc',1],
+ dal:['kat',1],rajma:['kat',1],chana:['kat',1],sprouts:['kat',1],rchana:['g',30],peanut:['g',30],nuts:['pc',1],flax:['tbsp',1],pseeds:['g',15],rice:['kat',.5],sabzi:['kat',1],palak:['kat',1],salad:['kat',1],
+ khichdi:['plate',1],poha:['plate',1],upma:['plate',1],oats:['g',40],chilla:['pc',1],besan:['pc',1],idli:['pc',1],sambar:['kat',1],guava:['pc',1],orange:['pc',1],papaya:['kat',1],apple:['pc',1],banana:['pc',1],
+ bmilk:['glass',1],chai:['glass',1],makhana:['g',30],sabu:['plate',1],radish:['g',100],amla:['pc',1],achar:['tsp',1],cucumber:['pc',1],paratha:['pc',1],aparatha:['pc',1],dosa:['pc',1],mdosa:['pc',1],vada:['pc',1],
+ thepla:['pc',1],dhokla:['pc',2],poori:['pc',1],bhindi:['kat',1],aloo:['kat',1],kadhi:['kat',1],raita:['kat',1],lassi:['glass',1],biscuit:['pc',2],sweet:['pc',1],samosa:['pc',1],bread:['pc',1],pbutter:['tbsp',1],
+ cornfl:['plate',1],sprout:['kat',1],moong:['kat',1],coffee:['glass',1],chicken:['kat',1],fish:['kat',1]};
+// words people use, longest first, each to one food
+const FA=[['aloo paratha','aparatha'],['masala dosa','mdosa'],['medu vada','vada'],['multigrain roti','mroti'],['ragi roti','ragi'],['moong dal chilla','chilla'],['besan chilla','besan'],['dal khichdi','khichdi'],['sabudana','sabu'],
+ ['soya chunk','soya'],['hung curd','hcurd'],['roasted chana','rchana'],['chana masala','chana'],['chole','chana'],['palak paneer','paneer'],['paneer','paneer'],['tofu','tofu'],['whey','whey'],['protein shake','whey'],
+ ['buttermilk','bmilk'],['chaas','bmilk'],['lassi','lassi'],['raita','raita'],['kadhi','kadhi'],['curd','curd'],['dahi','curd'],['yogurt','curd'],['milk','milk'],['chai','chai'],['tea','chai'],['coffee','coffee'],
+ ['moong dal','moong'],['dal','dal'],['rajma','rajma'],['sambar','sambar'],['sambhar','sambar'],['sambhal','sambar'],['sprout','sprouts'],['peanut butter','pbutter'],['peanut','peanut'],['groundnut','peanut'],
+ ['almond','nuts'],['walnut','nuts'],['nuts','nuts'],['flax','flax'],['pumpkin seed','pseeds'],['makhana','makhana'],['rice','rice'],['chawal','rice'],['khichdi','khichdi'],['poha','poha'],['upma','upma'],
+ ['oats','oats'],['cornflakes','cornfl'],['chilla','chilla'],['idli','idli'],['dosa','dosa'],['vada','vada'],['thepla','thepla'],['dhokla','dhokla'],['poori','poori'],['puri','poori'],['paratha','paratha'],
+ ['chapati','roti'],['chapatti','roti'],['phulka','roti'],['roti','roti'],['bread','bread'],['toast','bread'],['palak','palak'],['spinach','palak'],['bhindi','bhindi'],['okra','bhindi'],['aloo','aloo'],['potato','aloo'],
+ ['sabzi','sabzi'],['sabji','sabzi'],['vegetable','sabzi'],['salad','salad'],['cucumber','cucumber'],['radish','radish'],['mooli','radish'],['amla','amla'],['achar','achar'],['pickle','achar'],
+ ['guava','guava'],['orange','orange'],['papaya','papaya'],['apple','apple'],['banana','banana'],['egg','egg'],['omelette','egg'],['bhurji','egg'],['biscuit','biscuit'],['sweet','sweet'],['mithai','sweet'],['laddu','sweet'],
+ ['samosa','samosa'],['chicken','chicken'],['fish','fish'],['ghee','oil'],['oil','oil']].sort((a,b)=>b[0].length-a[0].length);
+const NUMW={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,half:.5,'½':.5,'¼':.25,'¾':.75,quarter:.25,couple:2};
+function qtyOf(txt,key){const [kind,base]=FM[key]||['pc',1];let n=null,u='';
+ const m=txt.match(/(\d+(?:\.\d+)?|½|¼|¾|\b(?:a|an|one|two|three|four|five|six|half|quarter|couple)\b)\s*(?:and a half\s*)?(kg|g|gm|gms|grams?|ml|l|litres?|liters?|katoris?|bowls?|cups?|plates?|glass(?:es)?|tbsp|tablespoons?|tsp|teaspoons?|scoops?|pieces?|pcs?|slices?|spoons?)?/i);
+ if(m){n=NUMW[m[1].toLowerCase()]??parseFloat(m[1]);if(/and a half/i.test(m[0]))n+=.5;u=(m[2]||'').toLowerCase()}
+ if(n===null)return 1;
+ const g=/^(g|gm|gms|grams?)$/.test(u)?n:/^kg$/.test(u)?n*1000:/^(ml)$/.test(u)?n:/^(l|litres?|liters?)$/.test(u)?n*1000:null;
+ if(g!==null){const per={pc:40,kat:150,plate:250,glass:250,tbsp:10,tsp:5}[kind];return kind==='g'?g/base:g/((per||100)*base)}
+ if(/^(katoris?|bowls?|cups?)$/.test(u))return kind==='kat'?n/base:kind==='g'?n*150/base:n;
+ if(/^(tbsp|tablespoons?|spoons?)$/.test(u))return kind==='tbsp'?n/base:kind==='tsp'?n*3/base:kind==='g'?n*10/base:n*.3;
+ if(/^(tsp|teaspoons?)$/.test(u))return kind==='tsp'?n/base:kind==='tbsp'?n/3/base:n*.2;
+ if(/^(glass(?:es)?)$/.test(u))return kind==='glass'?n/base:n;
+ return kind==='kat'||kind==='plate'||kind==='glass'?n/base*(kind==='kat'&&base<1?1:1):n/base}
+function localFood(text){const parts=String(text||'').toLowerCase().replace(/[()]/g,' ').split(/,|;|\+|\band\b|\bwith\b|\bplus\b|\n/).map(x=>x.trim()).filter(Boolean);
+ const n=zeroN(),items=[],unknown=[];
+ for(const p of parts){const hit=FA.find(([w])=>new RegExp('\\b'+w.replace(/ /g,'\\s*')+'(e?s)?\\b').test(p));
+  if(!hit){if(/[a-z]{3,}/.test(p)&&!/^(had|ate|i|my|then|also|some|little|bit)$/.test(p))unknown.push(p.slice(0,30));continue}
+  const k=hit[1],q=Math.max(.1,Math.min(12,qtyOf(p,k)));const v=FD[k][1];NK.forEach((x,i)=>n[x]+=v[i]*q);
+  const [kind,base]=FM[k]||['pc',1];items.push({k,name:FD[k][0].replace(/,.*$/,''),portion:kind==='g'?Math.round(q*base)+' g':kind==='pc'?(+(q*base).toFixed(1))+'':(+(q*base).toFixed(1))+' '+{kat:'katori',glass:'glass',plate:'plate',tsp:'tsp',tbsp:'tbsp'}[kind]})}
+ return {n,items,unknown}}
+function localFoodLog(slot,text){const r=localFood(text);const st=$('fs-'+slot);
+ if(!r.items.length){st.textContent='I couldn’t match those foods. Write them like “2 roti, 1 katori dal, half katori rice, salad”.';return false}
+ const name=r.items.map(x=>`${x.name} (${x.portion})`).join(', ');
+ change(cur,d=>{d.food={...(d.food||{}),[slot]:{src:'text',name:name.slice(0,200),n:r.n,conf:r.unknown.length?'low':'medium',note:r.unknown.length?('Not counted: '+r.unknown.slice(0,4).join(', ')).slice(0,160):'Worked out from the food table in the page.',at:new Date().toISOString()}}});render();return true}
+// written updates without AI
+const ttm=(h,m,ap)=>{h=+h;m=+(m||0);if(ap){ap=ap.toLowerCase();if(ap==='pm'&&h<12)h+=12;if(ap==='am'&&h===12)h=0}return (h>23||m>59)?null:String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')};
+const TRX='(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm)?';
+function localWh(text,day){const t=String(text||''),lo=t.toLowerCase();const o={date:day,workout:null,alt:'',steps:null,water:null,wake:null,bed:null,energy:null,weight:null,acts:[],meals:[],note:t.slice(0,200)};
+ if(/\byesterday\b/.test(lo)&&day===today())o.date=add(day,-1);
+ let m=lo.match(/(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*steps/);if(m){let v=parseFloat(m[1].replace(/,/g,''));if(m[2])v*=1000;if(v>=0&&v<100000)o.steps=Math.round(v)}
+ m=lo.match(/(\d+(?:\.\d+)?)\s*(glass|glasses)\b/);if(m)o.water=Math.min(30,+m[1]);else{m=lo.match(/(\d+(?:\.\d+)?)\s*(l|litre|litres|liter|liters)\b(?![a-z])/);if(m)o.water=Math.min(30,Math.round(+m[1]*4))}
+ m=lo.match(/(\d{2,3}(?:\.\d)?)\s*kg\b/);if(m&&+m[1]>=30&&+m[1]<=250&&/weigh|weight|scale/.test(lo))o.weight=+m[1];
+ m=lo.match(new RegExp('(?:woke|wake|got up)(?:\\s+up)?\\s*(?:at|around|by)?\\s*'+TRX));if(m)o.wake=ttm(m[1],m[2],m[3]||(+m[1]<12?'am':''));
+ m=lo.match(new RegExp('(?:slept|sleep|went to bed|bed)\\s*(?:at|around|by)?\\s*'+TRX));if(m){let ap=m[3];if(!ap)ap=+m[1]>=6&&+m[1]<12?'pm':+m[1]===12?'am':(+m[1]<6?'am':'');o.bed=ttm(m[1],m[2],ap)}
+ const altm=lo.match(/\b(played|play|walked|walk|went for a walk|swam|swimming|cycled|cycling|yoga|badminton|cricket|football|tennis|ran|run|jog(?:ged)?|danced|dance|trek(?:ked)?)\b([^.,;]*)/);
+ if(/\b(missed|skipped|didn.?t (?:do|work)|no workout|not work(?:ed)? out)\b/.test(lo)&&!altm)o.workout='missed';
+ else if(/\b(15[- ]?min(?:ute)?s?|minimum|short workout|quick workout)\b/.test(lo))o.workout='min';
+ else if(/\b(did (?:the |my )?workout|worked out|workout done|finished (?:the )?workout|gym done|went to (?:the )?gym|did the circuit)\b/.test(lo))o.workout='full';
+ if(altm&&/(played|play|badminton|cricket|football|tennis|swam|swimming|cycled|cycling|yoga|ran|run|jog|danced|dance|trek)/.test(altm[1])&&o.workout!=='full'){o.workout='alt';o.alt=altm[0].replace(/^(played|play)\s*/,'').trim().slice(0,60)}
+ if(/\b(very tired|exhausted|drained)\b/.test(lo))o.energy=1;else if(/\btired|low energy|sluggish\b/.test(lo))o.energy=2;else if(/\b(energetic|great|fresh|full of energy)\b/.test(lo))o.energy=4;
+ const SLW=[['bf',/breakfast|nashta|\bbf\b/],['lunch',/lunch/],['din',/dinner|supper/],['eve',/evening snack|snack|tea time/],['mid',/mid-?morning/],['post',/after (?:the )?workout|post[- ]workout/],['wake',/on waking|empty stomach/]];
+ const ACT={bf:'bf',lunch:'lunch',din:'dinner',eve:'snack',post:'post'};
+ for(const clause of t.split(/[.\n;]|(?=\b(?:breakfast|lunch|dinner|snack|then)\b)/i)){const c=clause.toLowerCase();const sl=SLW.find(([,re])=>re.test(c));if(!sl)continue;
+  const tm=c.match(new RegExp('(?:at|around)\\s*'+TRX));let when=tm?ttm(tm[1],tm[2],tm[3]||(sl[0]==='bf'?'am':+tm[1]<12&&+tm[1]>=1&&sl[0]!=='bf'?(+tm[1]<=11&&sl[0]==='lunch'&&+tm[1]>=11?'am':'pm'):'')):null;
+  const foodTxt=c.replace(sl[1],' ').replace(new RegExp('(?:at|around)\\s*'+TRX),' ').replace(/\b(had|ate|was|were|i|my|for|of|then|it|is|:)\b/g,' ');
+  const r=localFood(foodTxt);if(r.items.length&&!o.meals.find(x=>x.slot===sl[0]))o.meals.push({slot:sl[0],name:r.items.map(x=>`${x.name} (${x.portion})`).join(', ').slice(0,120),n:r.n});
+  if(when&&ACT[sl[0]])o.acts.push({k:ACT[sl[0]],t:when})}
+ const wt=lo.match(new RegExp('(?:workout|gym|exercise)\\s*(?:at|around)\\s*'+TRX));if(wt){const x=ttm(wt[1],wt[2],wt[3]||(+wt[1]<12&&+wt[1]>=1&&+wt[1]<=9?'pm':''));if(x)o.acts.push({k:'wo',t:x})}
+ return o}
+// blood results typed by hand, flagged against common adult reference ranges
+const LAB=[['Haemoglobin','g/dL',s=>s==='woman'?[12,15.5]:[13,17],'Ask whether the haemoglobin result needs more tests, like iron studies.'],
+ ['Ferritin','ng/mL',s=>s==='woman'?[15,150]:[30,400],'Ask whether the ferritin level means your iron stores need attention.'],
+ ['Vitamin D (25-OH)','ng/mL',()=>[30,100],'Ask whether the vitamin D result needs treatment, and how much sun is safe for you.'],
+ ['Vitamin B12','pg/mL',()=>[200,900],'Ask whether the B12 result needs treatment on a vegetarian diet.'],
+ ['HbA1c','%',()=>[4,5.6],'Ask what the HbA1c result means for your sugar, and when to test again.'],
+ ['Fasting glucose','mg/dL',()=>[70,99],'Ask what the fasting sugar result means and when to test again.'],
+ ['TSH','µIU/mL',()=>[.4,4.5],'Ask whether the thyroid result needs more tests.'],
+ ['Total cholesterol','mg/dL',()=>[0,200],'Ask what the cholesterol result means for your heart health.'],
+ ['LDL cholesterol','mg/dL',()=>[0,100],'Ask whether the LDL result needs anything beyond diet and exercise.'],
+ ['HDL cholesterol','mg/dL',s=>s==='woman'?[50,200]:[40,200],'Ask how to raise HDL with exercise and food.'],
+ ['Triglycerides','mg/dL',()=>[0,150],'Ask what the triglyceride result means and what to change in food.'],
+ ['Uric acid','mg/dL',s=>s==='woman'?[2.4,6]:[3.4,7],'Ask whether the uric acid result needs a diet change.'],
+ ['Creatinine','mg/dL',s=>s==='woman'?[.5,1.1]:[.7,1.3],'Ask whether the kidney result needs a repeat test.'],
+ ['SGPT (ALT)','U/L',()=>[0,40],'Ask whether the liver enzyme result needs a repeat test.'],
+ ['Calcium','mg/dL',()=>[8.6,10.3],'Ask whether the calcium result needs attention.']];
+function labHtml(){return `<div class="card" id="labcard"><h2>Type a result from your report</h2><p class="hint">Pick the test, type the number, and the page checks it against common adult ranges. If your report shows a different normal range, go by your report.</p>
+ <div class="grid2" style="margin-top:8px"><label class="field"><span>Test</span><select id="lab-t">${LAB.map((x,i)=>`<option value="${i}">${esc(x[0])} (${esc(x[1])})</option>`).join('')}</select></label><label class="field"><span>Your result</span><input id="lab-v" type="number" step="any" inputmode="decimal"></label></div>
+ <label class="field" style="margin-top:10px"><span>Report date</span><input id="lab-d" type="date" value="${esc(health.date||today())}" max="${today()}"></label>
+ <button class="btn alt" id="lab-add" style="margin-top:12px">Add this result</button><p class="hint" id="lab-st" role="status"></p></div>`}
+async function labAdd(){const i=+$('lab-t').value,v=parseFloat($('lab-v').value),st=$('lab-st');if(!isFinite(v)){st.textContent='Type your result first.';return}
+ const [name,unit,rng,ask]=LAB[i],[lo,hi]=rng(PR.sex),low=v<lo,high=v>hi,dt=$('lab-d').value||today();
+ const doc={...health,date:dt,items:[...(health.items||[]).filter(x=>x.name!==name)],normal:health.normal||''};
+ if(low||high)doc.items.push({id:'t'+Date.now().toString(36),name,value:`${v} ${unit} (${low?'low':'high'})`,range:lo?`${lo} to ${hi} ${unit}`:`under ${hi} ${unit}`,note:'Typed by hand and checked against a common range.',ask,medName:''});
+ else doc.normal=(doc.normal?doc.normal.replace(new RegExp('(^|, )'+name.replace(/[()]/g,'\\$&')+' [^,]*',''),'')+', ':'')+`${name} ${v} ${unit}`;doc.normal=doc.normal.replace(/^, /,'');
+ if(await saveDoc('health/report',doc)){health=doc;render();flash(low||high?`${name} is ${low?'low':'high'}; added to ask your doctor`:`${name} is in the normal range`)}else st.textContent='That didn’t save. Try again.'}
+// weekly review by rules
+function ruleReview(m){const t=today(),pm=add(m,-7),nm=add(m,7),ds=[];for(let i=0;i<7;i++){const s=add(m,i);if(s>=START&&s<=t)ds.push(s)}
+ const lg=ds.filter(hasLog);if(lg.length<2)return 'How this week went:\nThere isn’t enough logged this week yet. Log your steps, water, meals and workout for a few days and the review fills in.\n';
+ let wp=0,wd=0;for(const s of ds){const p=planFor(s);if((p.type==='workout'||p.type==='makeup')&&(s<t||D(s).workout)){wp++;if(isDone(D(s).workout))wd++}}
+ const st=lg.map(s=>+D(s).steps||0).filter(Boolean),sa=st.length?Math.round(st.reduce((a,b)=>a+b,0)/st.length):null,sg=stepGoal(m);
+ const wa=lg.map(s=>+D(s).water||0),wav=wa.length?wa.reduce((a,b)=>a+b,0)/wa.length:0;
+ const bd=lg.map(s=>bedMin(D(s).bed)).filter(x=>x!==null),bav=bd.length?bd.reduce((a,b)=>a+b,0)/bd.length:null,bt=bedTarget(m);
+ const sc=lg.map(scoreDay).filter(x=>x!==null),scav=sc.length?Math.round(sc.reduce((a,b)=>a+b,0)/sc.length):null;
+ const wins=[],gaps=[];
+ if(wp)(wd/wp>=.75?wins:gaps).push(`${wd} of ${wp} planned workouts done`);
+ if(sa!==null)(sa>=sg*.9?wins:gaps).push(`steps averaged ${fmt(sa)} against ${fmt(sg)}`);
+ (wav>=WATER*.8?wins:gaps).push(`water averaged ${wav.toFixed(1)} glasses`);
+ if(bav!==null)(bav<=bt+15?wins:gaps).push(`bedtime averaged ${tm12(((Math.round(bav)+720)%1440/60|0).toString().padStart(2,'0')+':'+String(Math.round(bav)%60).padStart(2,'0'))}`);
+ const ch=[];
+ if(wp&&wd/wp<.75)ch.push(`Book the workout at ${tm12(hm(PR.wo))} like a meeting, and on a busy day do the 15-minute version instead of skipping.`);
+ if(sa!==null&&sa<sg*.9)ch.push(`Add a 15-minute walk after lunch or dinner to close the ${fmt(Math.max(0,sg-sa))}-step gap.`);
+ if(wav<WATER*.8)ch.push('Fill a 1-litre bottle three times a day so water stops slipping.');
+ if(bav!==null&&bav>bt+15)ch.push('Put the phone on charge outside the bedroom 30 minutes before bed.');
+ const up=[];for(const [k,name,base,unit] of [...EX.A,...EX.B]){if(!lastEx(k,add(t,1)))continue;const g=progress(k,base,unit,add(t,1));if(/heavier|stronger band/.test(g.text))up.push(name)}
+ if(up.length)ch.push('Go heavier next session on: '+up.slice(0,4).join(', ')+'.');
+ const {w}=gapWeights(t);const gp=Object.keys(w).filter(k=>w[k]>.35).sort((a,b)=>w[b]-w[a]).slice(0,2).map(k=>NL[k][0].toLowerCase());if(gp.length)ch.push(`Food: the menu now leans towards ${gp.join(' and ')}, which were short this week.`);
+ if(!ch.length)ch.push('Keep the same plan. It is working.');
+ const wtl=weightTrend(t);const days=[];for(let i=0;i<7;i++){const s=add(nm,i),p=planFor(s);days.push(`${DN[dow(s)]}: ${typeName(p)}${p.type==='workout'||p.type==='makeup'?' at '+tm12(hm(PR.wo)):''}, ${fmt(stepGoal(s))} steps`)}
+ let out=`How this week went:\nYou logged ${lg.length} of ${ds.length} days${scav!==null?', with an average day score of '+scav+'%':''}. ${wins.length?'Win: '+wins[0]+'.':''} ${gaps.length?'Biggest gap: '+gaps[0]+'.':'No big gaps.'}${wtl?' '+wtl:''}\n\nWhat changes next week:\n${ch.map(x=>'- '+x).join('\n')}\n\nNext week day by day:\n${days.join('\n')}`;
+ const en=lg.map(s=>+D(s).energy).filter(Boolean),ws=weights();
+ if(en.length>=4&&en.reduce((a,b)=>a+b,0)/en.length<=2)out+='\n\nCheck with your doctor: your energy was low most of the week.';
+ else if(ws.length>=2){const a=ws[ws.length-2],b=ws[ws.length-1],r=(a[1]-b[1])/Math.max(1,diff(a[0],b[0])/7);if(r>1.1)out+='\n\nCheck with your doctor: you are losing more than 1 kg a week.'}
+ return out}
+function ruleFoodReview(){const rows=[];for(const s of lastN(7)){const e=eatenDay(s);if(e.count>=2)rows.push(e.n)}
+ if(rows.length<3)return 'What went well\n- Log at least 3 meals a day on 3 days and this review fills in.\n';
+ const av=zeroN();rows.forEach(n=>addN(av,n));for(const k of NK)av[k]/=rows.length;
+ const keys=['p','fib','fe','ca','b12','d','vc','fol','zn','mg','k','o3'];const ok=keys.filter(k=>av[k]>=NT[k]*.9),gap=keys.filter(k=>av[k]<NT[k]*.7).sort((a,b)=>av[a]/NT[a]-av[b]/NT[b]);
+ const good=ok.slice(0,4).map(k=>`- ${NL[k][0]}: about ${r1(av[k])} ${NL[k][1]} a day, on target.`);
+ const kc=av.kcal;good.unshift(`- Energy averaged ${Math.round(kc)} kcal a day against about ${NT.kcal}.`);
+ const gl=gap.slice(0,4).map(k=>`- ${NL[k][0]}: about ${r1(av[k])} of ${NT[k]} ${NL[k][1]}.`);
+ const pick=[];for(const k of gap.slice(0,3)){let best=null,bv=0;for(const [id,[nm,v]] of Object.entries(FD)){if(['whey','oil','achar','sweet','samosa','biscuit','chicken','fish'].includes(id)||(PR.diet==='veg'&&id==='egg'))continue;const x=v[NK.indexOf(k)]/Math.max(40,v[0]);if(x>bv){bv=x;best=nm}}if(best&&!pick.some(p=>p.startsWith(best)))pick.push(`${best}, for ${NL[k][0].replace(/^./,c=>c.toLowerCase())}`)}
+ const b12=gap.includes('b12')||gap.includes('d');
+ return `What went well\n${good.join('\n')}\n\nGaps to fix\n${gl.length?gl.join('\n'):'- No big gaps this week.'}${b12?'\n- Vitamin B12 and D are hard to get from vegetarian food alone. Ask your doctor whether to test or supplement.':''}\n\nMeals to add next week\n${pick.length?pick.map(x=>'- '+x).join('\n'):'- Keep the same meals.'}\n- The day menus on this page already lean towards these.`}
+function ruleStyle(){const u=(prof.undertone||'').toLowerCase(),tn=(prof.tone||'').toLowerCase(),m=PR.male;
+ const pal=u==='warm'?['olive','mustard','rust','camel','warm brown','cream','teal']:u==='cool'?['navy','emerald','burgundy','charcoal','icy blue','lavender','pure white']:['navy','olive','maroon','teal','dusty rose','off-white','grey'];
+ const deep=/dark|medium/.test(tn);const w=weights(),lw=w.length?w[w.length-1][1]:PR.w0,ch=lw<PR.w0-1;
+ const tall=PR.h>=178,short=PR.h<=160;
+ const tr=m?['Overshirts and shirt jackets in plain colours','Relaxed straight-fit trousers, not skinny','Knit polos and crew-neck sweaters','Kurta with straight trousers for functions']:['Co-ord sets in one colour','Straight-cut kurtas with wide trousers','Wrap and A-line dresses','Oversized shirts with slim bottoms'];
+ const buy=m?['2 plain shirts in your best colours','1 pair dark straight trousers','1 overshirt or light jacket','White sneakers or brown loafers']:['1 co-ord set','2 kurtas in your best colours','1 pair straight trousers','1 pair comfortable block heels or flats'];
+ const avoid=[deep?'Very pale beige or washed-out pastels next to the face':'Very dark head-to-toe black without a lighter piece near the face',m&&tall?'Very short jackets that cut your height oddly':short?'Long tunics that end below the knee with flat shoes':'Tight fits across the stomach',ch?'Buying many pieces now, since your size is still changing':'Loud big prints all over'];
+ return `Colours for you\n- ${pal.slice(0,4).join(', ')}\n- Lighter: ${pal.slice(4).join(', ')}\n${u?'':'- Pick your undertone above for a sharper list.\n'}\nTrends that suit your build\n${tr.map(x=>'- '+x).join('\n')}\n\nWhat to buy now\n${(ch?buy.slice(0,2):buy).map(x=>'- '+x).join('\n')}${ch?'\n- Wait on the rest until your size settles.':''}\n\nWhat to avoid\n${avoid.map(x=>'- '+x).join('\n')}`}
+
 const THM=['auto','light','dark'];function setTheme(t){try{localStorage.setItem('ht-theme',t)}catch(e){}if(t==='auto'){if(document.documentElement.dataset.htset)delete document.documentElement.dataset.theme}else document.documentElement.dataset.theme=t;document.documentElement.dataset.htset=t==='auto'?'':'1';const b=$('thm');if(b){b.setAttribute('aria-label',t==='auto'?'Look: follows your phone. Tap for light':t==='light'?'Look: light. Tap for dark':'Look: dark. Tap to follow your phone');b.innerHTML=t==='light'?'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>':t==='dark'?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>'}}
 {let t='auto';try{t=localStorage.getItem('ht-theme')||'auto'}catch(e){}setTheme(THM.includes(t)?t:'auto')}
 $('thm')?.addEventListener('click',()=>{let t='auto';try{t=localStorage.getItem('ht-theme')||'auto'}catch(e){}setTheme(THM[(THM.indexOf(t)+1)%3])});

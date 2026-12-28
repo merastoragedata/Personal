@@ -34,7 +34,12 @@ Deno.serve(async (req) => {
   if (oErr) return reply({ error: "setup sql not run" }, 500);
   const hasOwner = (owners ?? []).length > 0;
 
-  if (action === "status") return reply({ needsAdmin: !hasOwner });
+  if (action === "status") {
+    // sign-in names for the tap-to-pick buttons: only the short names made by this tracker, owner first
+    const { data: rows } = await db.from("allow").select("email,is_owner").order("is_owner", { ascending: false }).order("email");
+    const names = (rows ?? []).map((r) => r.email as string).filter((e) => e.endsWith("@family.local")).map((e) => e.slice(0, -"@family.local".length)).slice(0, 6);
+    return reply({ needsAdmin: !hasOwner, names });
+  }
 
   if (action === "setup") {
     if (hasOwner) return reply({ error: "locked" }, 403);
