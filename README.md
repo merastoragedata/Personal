@@ -17,12 +17,16 @@ The page is plain HTML and JavaScript on GitHub Pages. The data lives in Supabas
 
 A sign-in name becomes `name@family.local` behind the scenes, so no real inbox is needed. Typing a full email address in the name box also works.
 
-## Claude features (optional)
+## Photo reading (optional)
 
-Reading food photos and written updates, blood report photos, the weekly review and style ideas use the `health-ai` Edge Function, which calls Claude with your own Anthropic API key. Without it these buttons say Claude isn't set up, and typing still works.
+Everything works without this: typed meals, written updates, typed report results, reviews and style ideas are worked out in the page. Reading **food photos, report photos and ring screenshots** needs an AI key, because the page can't see inside a photo by itself. The `health-ai` Edge Function calls the AI with your own key, the same for every family member, so nobody needs a Claude or Gemini subscription.
 
 1. Supabase → Edge Functions → Deploy a new function → name it `health-ai` → paste `supabase/functions/health-ai/index.ts` → Deploy.
-2. Edge Functions → Secrets → add `ANTHROPIC_API_KEY` with your key from console.anthropic.com. Usage is charged to that key.
+2. Edge Functions → Secrets → add **one** of these:
+   - `GEMINI_API_KEY`, a key from Google AI Studio (aistudio.google.com). Google has a free tier with daily limits.
+   - `ANTHROPIC_API_KEY`, a key from console.anthropic.com. Usage is charged to that key.
+
+   If both are set, Claude is used unless you also add `HEALTH_AI_PROVIDER` = `gemini`. Usage is charged to whichever key is used.
 
 ## Free-tier budget
 
