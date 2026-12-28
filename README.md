@@ -1,28 +1,32 @@
 # Family health tracker
 
-A daily health and fitness tracker for the family: day plan by the clock, workouts with animated demos and in-page videos, food with nutrients, Fitness rings, progress photos, medicines, doctor notes and a 52-week plan. Each person signs in with a name and password that the owner creates from the page and logs their own day; family members can see each other's logs.
+A daily health and fitness tracker for the family: day plan by the clock, workouts with animated demos and in-page videos, food with nutrients, Fitness rings, progress photos, medicines, doctor notes and a 52-week plan. Each person opens it from a private link; there's no sign-in and no password. Family members can see each other's logs.
 
-The page is plain HTML and JavaScript on GitHub Pages. The data lives in Supabase (schema `health`), protected by row-level security. No personal data is in this repository.
+The page is plain HTML and JavaScript on GitHub Pages. The data lives in Supabase (schema `health`). The tables have no public access: every read and save goes through the `health-api` Edge Function, which checks the private link first. No personal data or secret is in this repository.
 
 ## One-time setup
 
-1. **Supabase SQL.** Open the Supabase project → SQL editor. Paste `setup/health-setup.sql` as it is and run it. (Running it again is safe.)
-2. **Expose the schema.** Project Settings → Data API → Exposed schemas → add `health` → Save.
-3. **Deploy the account helper.** Edge Functions → Deploy a new function → Via editor → name it exactly `health-admin` → replace the sample code with `supabase/functions/health-admin/index.ts` → Deploy. Then open the function's **Details** and turn **off** "Verify JWT with legacy secret" (or "Enforce JWT verification") → Save. The function checks who is calling by itself. It uses the project's service role key, which Supabase gives the function on the server; that key is never in the page or this repository.
+1. **Supabase SQL.** Open the Supabase project → SQL editor → paste `setup/health-setup.sql` as it is → Run.
+2. **Expose the schema.** Project Settings → Data API → Exposed schemas → add `health` → Save. (The tables stay closed to the public; this only lets the helper reach them.)
+3. **Deploy the helper.** Edge Functions → Deploy a new function → Via editor → name it exactly `health-api` → replace the sample code with `supabase/functions/health-api/index.ts` → Deploy. Then open its **Details**, turn **off** "Verify JWT" → Save.
 4. **GitHub Pages.** Repo → Settings → Pages → Deploy from a branch → `main`, folder `/ (root)` → Save. The page opens at `https://merastoragedata.github.io/Personal/`.
-5. **Set up admin, right away.** Open the page. Because nobody owns the tracker yet, it shows **Set up admin**. Pick your sign-in name (for example `ashish`) and a password. You become the admin and are signed in, and this screen locks for good. Do this straight after step 3, since the first person to fill it in becomes the admin. If the page shows Sign in instead, an owner is already on the list from an earlier run of the SQL: run `delete from health.allow;` in the SQL editor, then reload the page.
-6. **Add your wife.** Tap your profile bar at the top → **Family accounts** → Add a person, with her sign-in name and a password. Tell her both in person. No email is sent and no inbox is needed. From the same screen you can **Set password** for anyone who forgets theirs, and anyone can use **Change password** in their own profile bar.
+5. **Make my link.** Open the page on your phone and tap **Make my link**, straight after step 3 (it works once, for the first person, then locks). Your phone now opens the tracker by itself.
+6. **Her link.** In the tracker, tap your name bar at the top → **Private links** → **Make and send her link**, and send it on WhatsApp. She opens it once in Safari; after that her phone opens the tracker by itself.
+7. **Move your log from the Claude page.** On the Claude page, Stats → Download my log for the GitHub page. On the new page, use Import your file on the first screen.
 
-7. **Move your log from the Claude page.** On the Claude page, Stats → Download my log for the GitHub page. On the new page, sign in, then use Import your file on the first screen.
+### Private links
 
-A sign-in name becomes `name@family.local` behind the scenes, so no real inbox is needed. Typing a full email address in the name box also works.
+- A link holds a long random secret. Supabase keeps only a scrambled copy (a SHA-256 hash), so the secret itself is never stored on the server.
+- Anyone who has a link can open that person's tracker, so send links only in a private chat.
+- **Private links → New links for everyone** turns off every old link at once and gives your phone a new one. Use it if a phone is lost or a link was shared by mistake, then send her a new link.
+- **Forget this phone** removes the link from that phone.
+- If you set up an earlier version of this page with sign-in accounts, those older tables and Auth users are no longer used. They do no harm; you can leave them.
 
 ## Photo reading (optional)
 
-Everything works without this: typed meals, written updates, typed report results, reviews and style ideas are worked out in the page. Reading **food photos, report photos and ring screenshots** needs an AI key, because the page can't see inside a photo by itself. The `health-ai` Edge Function calls the AI with your own key, the same for every family member, so nobody needs a Claude or Gemini subscription.
+Everything works without this: typed meals, written updates, typed report results, reviews and style ideas are worked out in the page. Reading **food photos, report photos and ring screenshots** needs an AI key, because the page can't see inside a photo by itself. The `health-api` helper calls the AI with your own key, the same for every family member, so nobody needs a Claude or Gemini subscription.
 
-1. Supabase → Edge Functions → Deploy a new function → name it `health-ai` → paste `supabase/functions/health-ai/index.ts` → Deploy.
-2. Edge Functions → Secrets → add **one** of these:
+Edge Functions → Secrets → add **one** of these (no redeploy needed):
    - `GEMINI_API_KEY`, a key from Google AI Studio (aistudio.google.com). Google has a free tier with daily limits.
    - `ANTHROPIC_API_KEY`, a key from console.anthropic.com. Usage is charged to that key.
 

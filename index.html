@@ -190,136 +190,90 @@ svg text{font-size:11px;fill:var(--mute);font-family:Barlow,sans-serif}
 <div class="tm" id="tm" role="timer" aria-live="polite"><b id="tmv">0:00</b><span id="tml"></span><button id="tmx">Stop</button></div>
 <div class="ov" id="ov" role="dialog" aria-modal="true" aria-labelledby="ovt"><div class="ovb"><div class="ovh"><h2 id="ovt"></h2><button class="x" id="ovx" aria-label="Close">×</button></div><canvas id="ovi" class="dc-big" role="img" aria-label="Animated demo"></canvas><div class="ovn" style="margin-top:8px"><button class="btn ghost" id="ovplay">Pause</button><button class="btn ghost" id="ovslow">Slow motion</button></div><p class="hint" id="ovs"></p><ul id="ovc"></ul><a class="btn" id="ovv" data-yt="">Play the video here</a><p class="hint" style="margin:6px 0 0">The video plays on this page, with pause, speed and picture-in-picture. <a id="ovw" target="_blank" rel="noopener">Open in the YouTube app</a></p><div class="ovn"><button class="btn ghost" id="ovp">Previous</button><button class="btn ghost" id="ovq">Next</button></div></div></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-// Supabase bridge: gives the tracker the same small API it uses on the Claude page
-// (db, assets, sample, downloads, user), backed by Supabase Auth, tables and Storage.
+// Bridge: gives the tracker the same small API it uses on the Claude page (db, assets, sample, downloads, user).
+// Access is by private link: the secret lives only on this phone (localStorage) and in the link.
+// Every call goes to the health-api Edge Function, which checks the secret's hash. No password, no sign-in.
 (()=>{
 const CFG=window.HT_CONFIG||{};
-const sb=window.supabase.createClient(CFG.url,CFG.key,{db:{schema:'health'},auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce'}});
-window.__sb=sb;
+const FN=String(CFG.url||'').replace(/\/$/,'')+'/functions/v1/health-api';
 const FAM={me:null,owner:null,members:[],ai:null};window.__fam=FAM;
 let readyRes;const READY=new Promise(r=>readyRes=r);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let STATUS=null;
-// ---- sign-in screen: name (or email) and password only. Accounts are made by the owner in Supabase; no sign-up, no email links ----
-const DOM=(CFG.userDomain||'family.local').replace(/^@/,'');
-const toEmail=n=>{n=String(n||'').trim().toLowerCase();return n.includes('@')?n:n.replace(/\s+/g,'')+'@'+DOM};
-const eye='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-function pw(id,label,ac){return `<label class="field" style="margin-top:12px"><span>${label}</span><div style="display:flex;gap:6px"><input id="${id}" type="password" autocomplete="${ac}" style="flex:1"><button type="button" class="chip sm" data-eye="${id}" aria-label="Show or hide password" style="min-width:48px">${eye}</button></div></label>`}
-function eyes(el){el.querySelectorAll('[data-eye]').forEach(b=>b.onclick=()=>{const i=$(b.dataset.eye);i.type=i.type==='password'?'text':'password'})}
-function showLogin(msg){document.body.classList.add('login');let el=$('login');if(!el){el=document.createElement('div');el.id='login';document.body.prepend(el)}
- el.innerHTML=`<div class="wrap" style="padding:0 12px"><div class="card hl" style="margin-top:28px;max-width:460px;margin-left:auto;margin-right:auto"><h2>Sign in</h2><p class="hint">Use the name and password the owner set for you.</p>
- <div class="chips" id="lg-who" style="margin-top:10px"></div><form id="lg-f" method="post" action="#" novalidate><label class="field" style="margin-top:12px"><span>Name</span><input id="lg-name" name="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
- ${pw('lg-pw','Password','current-password').replace('<input id="lg-pw"','<input id="lg-pw" name="password"')}
- <button class="btn" id="lg-go" type="submit" style="margin-top:14px;width:100%">Sign in</button></form>
- <p class="hint" id="lg-st" role="status" aria-live="polite" style="margin-top:10px">${esc(msg||'')}</p>
- <p class="hint" id="lg-help" style="margin-top:4px">Forgot your password? The owner can set a new one in Family accounts.</p></div></div>`;
- eyes(el);const st=t=>$('lg-st').textContent=t;
- try{const last=localStorage.getItem('ht-user');if(last)$('lg-name').value=last}catch(e){}
- const names=n=>{const box=$('lg-who');if(!box||!n?.length)return;box.innerHTML='<span class="hint" style="width:100%">Tap your name</span>'+n.map(x=>`<button type="button" class="chip" data-lgwho="${esc(x)}">${esc(x)}</button>`).join('');
-  box.querySelectorAll("[data-lgwho]").forEach(b=>b.onclick=()=>{$('lg-name').value=b.dataset.lgwho;box.querySelectorAll("[data-lgwho]").forEach(c=>c.classList.toggle('on',c===b));$('lg-pw').focus()});
-  const cur=$('lg-name').value.trim().toLowerCase();box.querySelectorAll("[data-lgwho]").forEach(c=>c.classList.toggle('on',c.dataset.lgwho===cur))};
- if(STATUS)names(STATUS.names);else adm({action:'status'}).then(r=>{if(r.error){const h=$('lg-help');if(h)h.innerHTML='<b>First time here?</b> The page can’t reach its account helper yet, so the Set up admin screen can’t open. Deploy <b>health-admin</b> in Supabase (README step 3), turn off Verify JWT, then reload this page.';return}STATUS=r;if(r.needsAdmin&&!entered&&$('lg-f')){showSetupAdmin();return}names(r.names)});
- $('lg-f').onsubmit=async ev=>{ev.preventDefault();const n=$('lg-name').value.trim(),p1=$('lg-pw').value;
-  if(!n){st('Enter your name.');$('lg-name').focus();return}if(!p1){st('Enter your password.');$('lg-pw').focus();return}
-  const go=$('lg-go');go.disabled=true;st('One moment…');
-  try{const r=await sb.auth.signInWithPassword({email:toEmail(n),password:p1});if(!r.error){try{localStorage.setItem('ht-user',n.toLowerCase())}catch(e){}}
-   if(r.error)st(/invalid/i.test(r.error.message)?(STATUS?.needsAdmin===false?'That name and password don’t match. If you forgot the password, the owner can set a new one in Family accounts.':'No account with that name yet. The first account is made on the Set up admin screen.'):/confirm/i.test(r.error.message)?'This account isn’t switched on yet. Ask the owner to confirm it in Supabase.':/rate|many/i.test(r.error.message)?'Too many tries. Wait a few minutes and try again.':'That didn’t go through: '+r.error.message)}
-  catch(e){st('That didn’t go through. Check your connection and try again.')}
-  go.disabled=false}}
-// ---- family accounts through the health-admin Edge Function (service key stays on the server) ----
-const ADMERR={'short password':'Use 8 or more characters for the password.','bad name':'Use letters and numbers for the name.','exists':'That name is already taken in this Supabase project. Pick another name.','on list':'That person is already on the family list.','locked':'The admin is already set up. Sign in instead.','owner only':'Only the owner can do this.','not on list':'That person isn’t on the family list.','no account':'No account was found for that name.','setup sql not run':'Run the setup SQL in Supabase first.'};
-async function adm(body){try{const {data,error}=await sb.functions.invoke('health-admin',{body});
-  if(error){let m='';try{m=(await error.context?.json?.())?.error||''}catch(e){}return {error:ADMERR[m]||(m?'That didn’t go through: '+m:'The account helper isn’t set up yet. Deploy health-admin in Supabase (see the README).')}}
-  if(data?.error)return {error:ADMERR[data.error]||'That didn’t go through: '+data.error};return data||{}}
- catch(e){return {error:'That didn’t go through. Check your connection and try again.'}}}
-const nameOf=e=>String(e||'').endsWith('@'+DOM)?e.slice(0,-(DOM.length+1)):e;
-function showSetupAdmin(){document.body.classList.add('login');let el=$('login');if(!el){el=document.createElement('div');el.id='login';document.body.prepend(el)}
- el.innerHTML=`<div class="wrap" style="padding:0 12px"><div class="card hl" style="margin-top:28px;max-width:460px;margin-left:auto;margin-right:auto"><h2>Set up admin</h2><p class="hint">Nobody has set up this tracker yet. Pick the sign-in name and password for the owner. This screen works once, then locks.</p>
- <form id="sa-f" novalidate><label class="field" style="margin-top:12px"><span>Your sign-in name</span><input id="sa-name" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
- ${pw('sa-pw','Password (8 or more characters)','new-password')}<p class="hint" style="margin-top:6px">Tap the eye to check what you typed.</p>
- <button class="btn" id="sa-go" type="submit" style="margin-top:14px;width:100%">Make me the admin</button></form>
- <p class="hint" id="sa-st" role="status" aria-live="polite" style="margin-top:10px"></p></div></div>`;
- eyes(el);const st=t=>$('sa-st').textContent=t;
- $('sa-f').onsubmit=async ev=>{ev.preventDefault();const n=$('sa-name').value.trim(),p1=$('sa-pw').value;
-  if(!n){st('Enter a sign-in name.');return}if(p1.length<8){st('Use 8 or more characters for the password.');return}
-  $('sa-go').disabled=true;st('Setting up…');const email=toEmail(n);const r=await adm({action:'setup',email,password:p1});
-  if(r.error){st(r.error);$('sa-go').disabled=false;return}
-  st('Signing you in…');const s2=await sb.auth.signInWithPassword({email,password:p1});if(s2.error){showLogin('Your admin account is ready. Sign in with it.')}}}
-window.__admin=async()=>{let el=$('fam-adm');if(!el){el=document.createElement('div');el.id='fam-adm';el.className='ov';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','fa-h');document.body.append(el)}
- el.classList.add('v');el.onclick=e=>{if(e.target===el)el.classList.remove('v')};
- const draw=async(msg)=>{el.innerHTML=`<div class="ovb"><div class="ovh"><h2 id="fa-h">Family accounts</h2><button class="x" type="button" data-fax aria-label="Close">×</button></div><p class="hint">Loading…</p></div>`;
-  el.querySelector('[data-fax]').onclick=()=>el.classList.remove('v');
-  const r=await adm({action:'list'});const box=el.querySelector('.ovb');
-  if(r.error){box.querySelector('.hint').textContent=r.error;return}
-  box.innerHTML=`<div class="ovh"><h2 id="fa-h">Family accounts</h2><button class="x" type="button" data-fax aria-label="Close">×</button></div>
-  ${msg?`<div class="tip acc" role="status">${esc(msg)}</div>`:''}
-  ${(r.accounts||[]).map((a,i)=>`<div class="row" style="flex-wrap:wrap"><div style="flex:1"><b>${esc(a.name||nameOf(a.email))}</b>${a.owner?' <small style="display:inline">(admin)</small>':''}<small>Signs in as ${esc(nameOf(a.email))}</small></div><button class="chip sm" type="button" data-setpw="${i}">Set password</button>
-   <form data-pwf="${i}" hidden novalidate style="flex-basis:100%">${pw('fa-p'+i,'New password for '+esc(nameOf(a.email)),'new-password')}<button class="btn" type="submit" style="margin-top:10px;width:100%">Save password</button><p class="hint" role="status" data-pst></p></form></div>`).join('')}
-  <h3 style="margin-top:16px">Add a person</h3><form id="fa-add" novalidate><label class="field" style="margin-top:8px"><span>Sign-in name</span><input id="fa-name" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
-  ${pw('fa-pw','Password (8 or more characters)','new-password')}<button class="btn" type="submit" style="margin-top:12px;width:100%">Add to the family list</button><p class="hint" id="fa-st" role="status" aria-live="polite"></p></form>
-  <p class="hint" style="margin-top:8px">Tell them their name and password in person. They can change the password later from their own profile bar.</p>`;
-  eyes(box);box.querySelector('[data-fax]').onclick=()=>el.classList.remove('v');
-  box.querySelectorAll('[data-setpw]').forEach(b=>b.onclick=()=>{const f=box.querySelector(`[data-pwf="${b.dataset.setpw}"]`);f.hidden=!f.hidden;if(!f.hidden)f.querySelector('input').focus()});
-  box.querySelectorAll('[data-pwf]').forEach(f=>f.onsubmit=async ev=>{ev.preventDefault();const i=+f.dataset.pwf,a=r.accounts[i],p1=f.querySelector('input').value,st=f.querySelector('[data-pst]');
-   if(p1.length<8){st.textContent='Use 8 or more characters for the password.';return}st.textContent='Saving…';const x=await adm({action:'setpw',email:a.email,password:p1});
-   if(x.error)st.textContent=x.error;else draw('New password saved for '+(a.name||nameOf(a.email))+'.')});
-  $('fa-add').onsubmit=async ev=>{ev.preventDefault();const n=$('fa-name').value.trim(),p1=$('fa-pw').value,st=t=>$('fa-st').textContent=t;
-   if(!n){st('Enter a sign-in name.');return}if(p1.length<8){st('Use 8 or more characters for the password.');return}
-   st('Adding…');const x=await adm({action:'create',email:toEmail(n),password:p1});if(x.error)st(x.error);else draw(nameOf(toEmail(n))+' can now sign in.')}};
- draw()};
-// ---- change password, for the signed-in person ----
-window.__chpw=()=>{let el=$('chpw');if(!el){el=document.createElement('div');el.id='chpw';el.className='ov';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','cp-h');document.body.append(el)}
- el.innerHTML=`<div class="ovb"><div class="ovh"><h2 id="cp-h">Change password</h2><button class="x" type="button" data-cpx aria-label="Close">×</button></div>
- <form id="cp-f" novalidate>${pw('cp-old','Current password','current-password')}${pw('cp-new','New password (8 or more characters)','new-password')}
- <button class="btn" id="cp-go" type="submit" style="margin-top:14px;width:100%">Save new password</button></form><p class="hint" id="cp-st" role="status" aria-live="polite" style="margin-top:10px"></p></div>`;
- el.classList.add('v');eyes(el);$('cp-old').focus();const st=t=>$('cp-st').textContent=t;
- el.querySelector('[data-cpx]').onclick=()=>el.classList.remove('v');el.onclick=e=>{if(e.target===el)el.classList.remove('v')};
- $('cp-f').onsubmit=async ev=>{ev.preventDefault();const o=$('cp-old').value,n1=$('cp-new').value;
-  if(!o){st('Enter your current password.');return}if(n1.length<8){st('Use 8 or more characters for the new password.');return}
-  const go=$('cp-go');go.disabled=true;st('One moment…');
-  try{const {data}=await sb.auth.getSession();const email=data.session?.user?.email;
-   const chk=await sb.auth.signInWithPassword({email,password:o});
-   if(chk.error){st('Your current password isn’t right.');go.disabled=false;return}
-   const r=await sb.auth.updateUser({password:n1});
-   if(r.error)st('That didn’t go through: '+r.error.message);else{st('');el.querySelector('.ovb').innerHTML='<div class="ovh"><h2>Password changed</h2><button class="x" type="button" data-cpx aria-label="Close">×</button></div><p>Use the new password next time you sign in.</p>';el.querySelector('[data-cpx]').onclick=()=>el.classList.remove('v')}}
-  catch(e){st('That didn’t go through. Check your connection and try again.')}
-  go.disabled=false}};
-function hideLogin(){document.body.classList.remove('login');$('login')?.remove()}
-async function loadMembers(){const {data,error}=await sb.from('members').select('user_id,email,name,is_owner,answers');if(error)throw error;
- FAM.members=data||[];FAM.owner=FAM.members.find(m=>m.is_owner)||null}
-async function enter(session){const u=session.user;
- try{let {data:me}=await sb.from('members').select('user_id,email,name,is_owner,answers').eq('user_id',u.id).maybeSingle();
-  if(!me){const {error}=await sb.from('members').insert({user_id:u.id,email:u.email});if(error){showLogin('This account isn’t on the family list for this tracker. Ask the owner to add it.');await sb.auth.signOut();return}
-   ({data:me}=await sb.from('members').select('user_id,email,name,is_owner,answers').eq('user_id',u.id).maybeSingle())}
-  FAM.me=me;await loadMembers();
-  if(!FAM.owner){showLogin('The tracker’s owner hasn’t signed in yet. Ask them to sign in first.');return}
-  hideLogin();readyRes()}
- catch(e){showLogin('Your log couldn’t be reached: '+(e?.message||'try again'))}}
-let entered=false;
-sb.auth.onAuthStateChange((ev,session)=>{if(session&&!entered){entered=true;setTimeout(()=>enter(session),0)}if(ev==='SIGNED_OUT'){entered=false;showLogin()}});
-sb.auth.getSession().then(({data})=>{if(!data.session)showLogin()});
-window.__signOut=()=>sb.auth.signOut().then(()=>location.reload());
+// a link opened from WhatsApp: keep its secret, then clear it from the address bar
+{const m=location.hash.match(/[#&]k=([A-Za-z0-9_-]{30,80})/);if(m){try{localStorage.setItem('ht-key',m[1])}catch(e){}history.replaceState(null,'',location.pathname+location.search+'#today')}}
+let KEY='';try{KEY=localStorage.getItem('ht-key')||''}catch(e){}
+async function api(action,body={}){let r;try{r=await fetch(FN,{method:'POST',headers:{'content-type':'application/json',apikey:CFG.key,authorization:'Bearer '+CFG.key},body:JSON.stringify({action,key:KEY,...body})})}
+ catch(e){throw {code:'unavailable',message:'offline'}}
+ let j=null;try{j=await r.json()}catch(e){}
+ if(!r.ok||j?.error){const m=String(j?.error||r.status);if(m==='bad key'||m==='no key'){lost()}throw {code:/too large/.test(m)?'quota_exceeded':/rate/.test(m)?'rate_limited':/image/.test(m)?'image_rejected':m==='owner only'?'permission_denied':'unavailable',message:m}}
+ return j}
+window.__api=api;
+const linkFor=s=>location.origin+location.pathname+'#k='+s;
+async function shareLink(url,title){try{if(navigator.share){await navigator.share({title,url});return 'shared'}}catch(e){if(e?.name==='AbortError')return 'cancelled'}
+ try{await navigator.clipboard.writeText(url);return 'copied'}catch(e){}return 'show'}
+// ---- screens before the page opens ----
+function gate(html){document.body.classList.add('login');let el=$('login');if(!el){el=document.createElement('div');el.id='login';document.body.prepend(el)}
+ el.innerHTML=`<div class="wrap" style="padding:0 12px"><div class="card hl" style="margin-top:28px;max-width:460px;margin-left:auto;margin-right:auto">${html}</div></div>`;return el}
+function hideGate(){document.body.classList.remove('login');$('login')?.remove()}
+let lostShown=false;
+function lost(){KEY='';try{localStorage.removeItem('ht-key')}catch(e){}if(lostShown)return;lostShown=true;
+ gate(`<h2>This link no longer works</h2><p class="hint">A new set of links was made for the family. Ask the owner to send you your new link, then open it on this phone.</p>`)}
+async function noKey(){gate(`<h2>Your health tracker</h2><p class="hint" id="gk-st">Checking…</p>`);
+ let st;try{st=await api('status')}catch(e){gate(`<h2>Your health tracker</h2><p class="hint">The page can’t reach its helper in Supabase yet. If you’re setting it up, deploy <b>health-api</b> (README step 3), turn off Verify JWT, then reload.</p>`);return}
+ if(st.hasOwner){gate(`<h2>Open your private link</h2><p class="hint">This tracker opens only from a private link. Ask the owner to send you yours, then open it on this phone. After that, the page opens by itself.</p>`);return}
+ const el=gate(`<h2>Make my link</h2><p class="hint">Nobody has set up this tracker yet. Tap below to make the owner’s private link. This phone keeps it, so you won’t need a password. This works once, then locks.</p><button class="btn" id="gk-go" style="width:100%;margin-top:12px">Make my link</button><p class="hint" id="gk-st" role="status" aria-live="polite" style="margin-top:10px"></p>`);
+ $('gk-go').onclick=async()=>{$('gk-go').disabled=true;$('gk-st').textContent='Making your link…';
+  try{const r=await api('start');KEY=r.secret;try{localStorage.setItem('ht-key',KEY)}catch(e){}enter(true)}catch(e){$('gk-st').textContent=e.message==='locked'?'The tracker already has an owner. Ask them for your link.':'That didn’t go through. Try again.';$('gk-go').disabled=false}}}
+async function loadMembers(){const r=await api('me');FAM.me={...r.me,user_id:r.me.id};FAM.members=(r.members||[]).map(m=>({...m,user_id:m.id}));FAM.owner=FAM.members.find(m=>m.is_owner)||null}
+async function enter(fresh){try{await loadMembers();hideGate();readyRes();if(fresh)setTimeout(()=>window.__links?.(true),600)}
+ catch(e){if(e.message!=='bad key'&&e.message!=='no key')gate(`<h2>Your health tracker</h2><p class="hint">Your log couldn’t be reached just now. Check your connection, then reload.</p>`)}}
+if(KEY)enter(false);else noKey();
+// ---- links panel: copy my link, copy her link, new links, forget this phone ----
+window.__links=async(welcome)=>{let el=$('links');if(!el){el=document.createElement('div');el.id='links';el.className='ov';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','lk-h');document.body.append(el)}
+ const own=!!FAM.me?.is_owner,other=FAM.members.find(m=>!m.is_owner);
+ el.innerHTML=`<div class="ovb"><div class="ovh"><h2 id="lk-h">${welcome?'Your tracker is ready':'Private links'}</h2><button class="x" type="button" data-lkx aria-label="Close">×</button></div>
+ <p class="hint">${welcome?'This phone now opens the tracker by itself. Save your link somewhere safe too, so you can open it on another phone.':'Anyone with a link can open that person’s tracker, so send links only to family, in a private chat.'}</p>
+ <div class="chips" style="margin-top:10px;flex-direction:column;align-items:stretch">
+ ${own?`<button class="btn" type="button" data-lk="invite">${other?'Send a new link to '+esc(other.name||'your family member'):'Make and send her link'}</button>`:''}
+ <button class="btn ghost" type="button" data-lk="mylink">Copy my own link</button>
+ ${own?`<button class="btn ghost" type="button" data-lk="rotate">New links for everyone</button>`:''}
+ <button class="btn ghost" type="button" data-lk="forget">Forget this phone</button></div>
+ <p class="hint" id="lk-st" role="status" aria-live="polite" style="margin-top:10px"></p><input id="lk-url" type="text" readonly hidden style="margin-top:6px"></div>`;
+ el.classList.add('v');const st=t=>$('lk-st').textContent=t,close=()=>el.classList.remove('v');
+ el.querySelector('[data-lkx]').onclick=close;el.onclick=e=>{if(e.target===el)close()};
+ const give=async(secret,title,msg)=>{const url=linkFor(secret),how=await shareLink(url,title);
+  if(how==='show'||how==='cancelled'){const i=$('lk-url');i.hidden=false;i.value=url;i.select();st(how==='cancelled'?'Not sent. You can copy the link from the box.':'Copy the link from the box and send it.')}else st(msg+(how==='copied'?' The link is copied; paste it in WhatsApp.':''))};
+ el.querySelectorAll('[data-lk]').forEach(b=>b.onclick=async()=>{const a=b.dataset.lk;
+  if(a==='forget'){if(!confirmStep(b,'Tap again to forget this phone. You’ll need your link to open the tracker here again.'))return;try{localStorage.removeItem('ht-key')}catch(e){}location.reload();return}
+  if(a==='rotate'&&!confirmStep(b,'Tap again to make new links. Every old link, including hers, stops working, and you’ll need to send her the new one.'))return;
+  b.disabled=true;st('One moment…');
+  try{const r=await api(a);
+   if(a==='rotate'){KEY=r.secret;try{localStorage.setItem('ht-key',KEY)}catch(e){}await give(r.secret,'My health tracker link','New links made. Old links stopped working. This phone has your new one.')}
+   else if(a==='mylink')await give(r.secret,'My health tracker link','Your link is ready.');
+   else{await loadMembers();await give(r.secret,'Your health tracker link','Her link is ready. Send it to her; she opens it once in Safari.')}}
+  catch(e){st('That didn’t go through. Try again.')}b.disabled=false})};
+function confirmStep(b,msg){if(b.dataset.armed){delete b.dataset.armed;return true}b.dataset.armed=1;$('lk-st').textContent=msg;setTimeout(()=>delete b.dataset.armed,6000);return false}
+window.__signOut=()=>window.__links();
+const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
 // ---- db: same paths as the Claude page ----
 // '' prefix = the owner's log; 'people/<id>/…' = that member's log; 'people' = member setup answers
 const subs=new Set();
 function parse(path){const p=path.split('/');if(p[0]==='people'){if(p.length===1)return {members:true};const id=p[1]==='me'||p[1]===''?FAM.me.user_id:p[1];if(p.length===2)return {member:id};return {owner:id,path:p.slice(2).join('/')}}return {owner:FAM.owner.user_id,path}}
 const snapDoc=(id,data)=>({id,exists:data!==undefined&&data!==null,data:()=>data==null?undefined:Object.freeze(JSON.parse(JSON.stringify(data))),metadata:{fromCache:false}});
-async function fetchDoc(q){if(q.member){const {data,error}=await sb.from('members').select('name,answers').eq('user_id',q.member).maybeSingle();if(error)throw error;return data?.answers?{...data.answers,name:data.answers.name||data.name}:undefined}
- const {data,error}=await sb.from('docs').select('data').eq('owner',q.owner).eq('path',q.path).maybeSingle();if(error)throw error;return data?.data}
+async function fetchDoc(q){if(q.member){await loadMembers();const m=FAM.members.find(x=>x.id===q.member);return m?.answers?{...m.answers,name:m.answers.name||m.name}:undefined}
+ const r=await api('get',{owner:q.owner,path:q.path});return r.data??undefined}
 async function fetchColl(q){if(q.members){await loadMembers();return FAM.members.filter(m=>!m.is_owner&&m.answers).map(m=>[m.user_id,{...m.answers,name:m.answers.name||m.name}])}
- const {data,error}=await sb.from('docs').select('path,data').eq('owner',q.owner).like('path',q.path.replace(/[%_]/g,'\\$&')+'/%');if(error)throw error;
- return (data||[]).filter(r=>!r.path.slice(q.path.length+1).includes('/')).map(r=>[r.path.slice(q.path.length+1),r.data])}
+ const r=await api('list',{owner:q.owner,prefix:q.path});return r.rows||[]}
 function docRef(path){const q=parse(path);return {
  async set(obj){if(q.members)throw {code:'invalid_argument'};
-  if(q.member){if(q.member!==FAM.me.user_id)throw {code:'permission_denied'};const {error}=await sb.from('members').update({name:String(obj.name||'').slice(0,30)||null,answers:obj}).eq('user_id',q.member);if(error)throw error;FAM.me.answers=obj;await loadMembers();ping(path);return}
+  if(q.member){if(q.member!==FAM.me.user_id)throw {code:'permission_denied'};await api('answers',{data:obj});FAM.me.answers=obj;await loadMembers();ping(path);return}
   if(q.owner!==FAM.me.user_id)throw {code:'permission_denied'};
-  const {error}=await sb.from('docs').upsert({owner:q.owner,path:q.path,data:obj,updated_at:new Date().toISOString()});if(error)throw {code:/quota|size|large/i.test(error.message)?'quota_exceeded':'unavailable',message:error.message};ping(path)},
+  await api('set',{path:q.path,data:obj});ping(path)},
  async update(obj){const cur=await fetchDoc(q);return this.set({...(cur||{}),...obj})},
- async delete(){if(q.owner!==FAM.me.user_id)throw {code:'permission_denied'};const {error}=await sb.from('docs').delete().eq('owner',q.owner).eq('path',q.path);if(error)throw error;ping(path)},
+ async delete(){if(q.owner!==FAM.me.user_id)throw {code:'permission_denied'};await api('del',{path:q.path});ping(path)},
  async get(){return snapDoc(path.split('/').pop(),await fetchDoc(q))},
  onSnapshot(next,err){const s={path,kind:'doc',run:async()=>{try{next(snapDoc(path.split('/').pop(),await fetchDoc(q)))}catch(e){err?.(e)}}};subs.add(s);s.run();return()=>subs.delete(s)}}}
 function collRef(path){const q=parse(path);return {doc:id=>docRef(path+'/'+id),
@@ -328,25 +282,22 @@ function collRef(path){const q=parse(path);return {doc:id=>docRef(path+'/'+id),
    for(const k of last.keys())if(!now.has(k))ch.push({type:'removed',doc:snapDoc(k,undefined)});last=now;next({docs,docChanges:()=>ch,metadata:{fromCache:false}})}catch(e){err?.(e)}}};subs.add(s);s.run();return()=>subs.delete(s)}}}
 function ping(path){for(const s of subs){if(path.startsWith(s.path+'/')||path===s.path||(s.path==='people'&&path.startsWith('people/')&&path.split('/').length===2))setTimeout(s.run,0)}}
 function refreshAll(){for(const s of subs)s.run()}
-setInterval(()=>{if(document.visibilityState==='visible')refreshAll()},120000);
+setInterval(()=>{if(document.visibilityState==='visible')refreshAll()},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshAll()});
-READY.then(()=>{try{sb.channel('health-docs').on('postgres_changes',{event:'*',schema:'health',table:'docs'},()=>{clearTimeout(window.__rt);window.__rt=setTimeout(refreshAll,800)}).subscribe()}catch(e){}});
 const db={doc:docRef,collection:collRef};
 // ---- photos in private storage ----
 const URLS=new Map();
 async function fillImgs(){const els=[...document.querySelectorAll('img[data-sid]:not([data-filled])')];if(!els.length)return;const need=[...new Set(els.map(e=>e.dataset.sid))].filter(id=>{const u=URLS.get(id);return !u||u.exp<Date.now()});
- if(need.length){const {data}=await sb.storage.from('health').createSignedUrls(need,3600);for(const x of data||[])if(x.signedUrl)URLS.set(x.path,{url:x.signedUrl,exp:Date.now()+3300000})}
+ if(need.length){try{const r=await api('urls',{ids:need});for(const x of r.urls||[])if(x.url)URLS.set(x.id,{url:x.url,exp:Date.now()+3300000})}catch(e){}}
  for(const e of els){const u=URLS.get(e.dataset.sid);if(u){e.src=u.url;e.dataset.filled=1}}}
 new MutationObserver(()=>{clearTimeout(window.__fi);window.__fi=setTimeout(fillImgs,50)}).observe(document.documentElement,{childList:true,subtree:true});
-const assets={async upload(blob,o){const id=`${FAM.me.user_id}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}.jpg`;
-  const {error}=await sb.storage.from('health').upload(id,blob,{contentType:o?.type||blob.type||'image/jpeg',upsert:false});if(error)throw {code:/size|large/i.test(error.message)?'too_large':/quota|limit/i.test(error.message)?'quota_or_state':'unavailable'};return {id,url:''}},
- async delete(id){if(!String(id).startsWith(FAM.me.user_id+'/'))return {deleted:false};await sb.storage.from('health').remove([id]);return {deleted:true}}};
-// ---- Claude through the health-ai function, only when its key is set ----
-async function aiOn(){if(FAM.ai!==null)return FAM.ai;try{const {data,error}=await sb.functions.invoke('health-ai',{body:{ping:true}});FAM.ai=!error&&!!data?.ok}catch(e){FAM.ai=false}return FAM.ai}
-const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
+const assets={async upload(blob,o){const type=o?.type||blob.type||'image/jpeg';if(blob.size>2000000)throw {code:'too_large'};let r;try{r=await api('up',{type,data:await toB64(blob)})}catch(e){throw {code:e.code==='quota_exceeded'?'too_large':'unavailable'}}return {id:r.id,url:''}},
+ async delete(id){if(!String(id).startsWith(FAM.me.user_id+'/'))return {deleted:false};const r=await api('rm',{id});return {deleted:!!r.deleted}}};
+// ---- AI photo reading through health-api, only when a key is set ----
+async function aiOn(){if(FAM.ai!==null)return FAM.ai;try{const r=await api('ai',{ping:true});FAM.ai=!!r.ok}catch(e){FAM.ai=false}return FAM.ai}
 async function shrinkImg(f){try{const bmp=await createImageBitmap(f);const sc=Math.min(1,1280/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(r,'image/jpeg',.82))||f}catch(e){return f}}
 async function ask(prompt,o,json){const images=[];for(const f of (o?.images||[]).slice(0,4)){const b=await shrinkImg(f);images.push({type:'image/jpeg',data:await toB64(b)})}
- const {data,error}=await sb.functions.invoke('health-ai',{body:{prompt,images,json:!!json}});if(error||!data||data.error){const m=String(data?.error||error?.message||'');throw {code:/rate/i.test(m)?'rate_limited':/image/i.test(m)?'image_rejected':'unavailable'}}return data}
+ return await api('ai',{prompt,images,json:!!json})}
 function makeSample(){const f=async(prompt,o)=>{const r=await ask(prompt,o,false);o?.onText?.({text:r.text||''});return {text:r.text||'',sources:[]}};
  f.json=async(prompt,o)=>{const r=await ask(prompt,o,true);if(r.json)return r.json;const t=String(r.text||'');const m=t.match(/\{[\s\S]*\}/);if(!m)throw {code:'unavailable'};return JSON.parse(m[0])};
  f.limits=async()=>({images:{maxCount:4},webSearch:false});return Object.freeze(f)}
@@ -1224,7 +1175,7 @@ function startProfile(key){for(const [s] of Object.entries(dirty).filter(([,v])=
  document.body.classList.toggle('ro',RO());render();subscribe()}
 function whoHtml(){const ks=Object.keys(PEOPLE).filter(k=>PEOPLE[k]?.name);
  const all=[['',String(OWN_ANS()?.name||window.__fam?.owner?.name||'Owner').slice(0,30)],...ks.map(k=>[k,String(PEOPLE[k].name).slice(0,30)])];
- return `<div class="wrap" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding-top:8px"><span class="hint" style="display:inline">Profile:</span>${all.map(([k,n])=>`<button class="chip sm ${VIEW_KEY===k?'on':''}" data-who="${esc(k)}">${esc(n)}${k===MYKEY?' (you)':''}</button>`).join('')}</div>${VIEW_KEY===MYKEY?`<div class="wrap" style="display:flex;gap:6px;flex-wrap:wrap"><button class="chip sm" data-editsetup="1" style="margin-top:6px">Edit my setup answers</button>${window.__fam?.me?.is_owner?`<button class="chip sm" data-famadm="1" style="margin-top:6px">Family accounts</button>`:''}<button class="chip sm" data-chpw="1" style="margin-top:6px">Change password</button><button class="chip sm" data-signout="1" style="margin-top:6px">Sign out</button></div>`:''}${RO()?`<div class="wrap"><div class="tip">You’re looking at ${esc(PR.name)}’s log. Only ${esc(PR.name)} can change it.</div></div>`:''}`}
+ return `<div class="wrap" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding-top:8px"><span class="hint" style="display:inline">Profile:</span>${all.map(([k,n])=>`<button class="chip sm ${VIEW_KEY===k?'on':''}" data-who="${esc(k)}">${esc(n)}${k===MYKEY?' (you)':''}</button>`).join('')}</div>${VIEW_KEY===MYKEY?`<div class="wrap" style="display:flex;gap:6px;flex-wrap:wrap"><button class="chip sm" data-editsetup="1" style="margin-top:6px">Edit my setup answers</button><button class="chip sm" data-links="1" style="margin-top:6px">Private links</button></div>`:''}${RO()?`<div class="wrap"><div class="tip">You’re looking at ${esc(PR.name)}’s log. Only ${esc(PR.name)} can change it.</div></div>`:''}`}
 // first-time questions
 const QDEF={name:'',sex:'woman',age:'',height:'',weight:'',goal:'',goalBy:'',diet:'egg',wake:'07:30',bed:'23:00',wo:'18:00',woDays:'3',fast:'',equip:'none',skin:'',likes:'',cond:'',preg:'no',periods:true};
 function setupHtml(){const q={...QDEF,...(setupEdit?((MYKEY?PEOPLE[MYKEY]:OWN_ANS())||{}):{})};const sel=(id,opts,v)=>`<select id="${id}" style="min-height:44px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit">${opts.map(([a,b])=>`<option value="${esc(a)}" ${String(v)===String(a)?'selected':''}>${esc(b)}</option>`).join('')}</select>`;
@@ -1341,9 +1292,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.dataset.who!==undefined){if(b.dataset.who!==VIEW_KEY)startProfile(b.dataset.who);return}
  if(b.id==='q-save'){saveSetup();return}
  if(b.id==='q-cancel'){SETUP=false;setupEdit=false;render();return}
- if(b.dataset.signout){window.__signOut?.();return}
- if(b.dataset.chpw){window.__chpw?.();return}
- if(b.dataset.famadm){window.__admin?.();return}
+ if(b.dataset.links){window.__links?.();return}
  if(b.dataset.editsetup){setupEdit=true;SETUP=true;render();scrollTo(0,0);return}
  if(RO()&&b.closest('#view')&&!(b.dataset.demo||b.dataset.timer||b.dataset.phgo||['xls'].includes(b.id))){roMsg();return}
  if(b.dataset.demo){openDemo(b.dataset.demo,b.dataset.grp,b);return}
