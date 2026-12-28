@@ -788,7 +788,7 @@ Sleep
 Skin and grooming
 Questions for your doctor
 Base every line on ${PR.his} log. Keep within ${PR.his} vegetarian diet${PR.diet==='veg'?' (no eggs)':' (eggs allowed)'}. Do not give calorie numbers, medicine or supplement doses; doctor items are questions to ask, not advice to take something. If there is too little data, say what to log next.`;
- btn.disabled=true;st.textContent='Claude is reading your last 4 weeks…';out.textContent='';
+ btn.disabled=true;st.textContent='Reading your last 4 weeks…';out.textContent='';
  try{const r=await sample(prompt,{modelTier:'default',onText:({text})=>{out.textContent=text}});out.textContent=r.text;await setReco('latest',{text:r.text,at:new Date().toISOString()});st.textContent='Updated just now and saved.'}
  catch(e){st.textContent=e?.code==='rate_limited'?'Too many requests just now. Try again in a few minutes.':'That did not come through. Try again later.'}finally{const b=$('reco');if(b)b.disabled=false}}
 async function askStyle(){const st=$('stylest'),out=$('styleout'),btn=$('style');const sample=await use('sample');if(!sample){const tx=ruleStyle();out.textContent=tx;srcs([]);await setReco('style',{text:tx,at:new Date().toISOString()});st.textContent='Made from your style profile just now.';return}
@@ -803,7 +803,7 @@ Trends that suit your build
 What to buy now
 What to avoid
 Name brands available in India only where useful. ${'Keep it flattering for '+PR.his+' height and build.'}`;
- btn.disabled=true;st.textContent=web?'Claude is checking current trends…':'Claude is writing ideas…';out.textContent='';srcs([]);
+ btn.disabled=true;st.textContent=web?'Checking current trends…':'Writing ideas…';out.textContent='';srcs([]);
  try{const r=await sample(prompt,{modelTier:'default',...(web?{webSearch:true}:{}),onText:({text})=>{out.textContent=text}});out.textContent=r.text;srcs(r.sources);await setReco('style',{text:r.text,sources:(r.sources||[]).filter(x=>/^https:\/\//.test(x.url||'')).slice(0,6).map(x=>({url:x.url,title:x.title||''})),at:new Date().toISOString()});st.textContent='Updated just now and saved.'}
  catch(e){st.textContent=e?.code==='rate_limited'?'Too many requests just now. Try again in a few minutes.':'That did not come through. Try again later.'}finally{const b=$('style');if(b)b.disabled=false}}
 const when=x=>esc(new Date(x).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}));
@@ -1032,7 +1032,7 @@ async function analyseFood(slot,{file,text}){const st=$('fs-'+slot);const sample
 Identify each dish, estimate the portion in household units (rotis, katoris, grams), and estimate the nutrients of everything shown or described, using Indian food tables.
 Reply with only this JSON: {"dish":"short name of the meal","items":[{"name":"","portion":""}],"n":{"kcal":0,"p":0,"c":0,"f":0,"fib":0,"fe":0,"ca":0,"b12":0,"d":0,"vc":0,"fol":0,"zn":0,"mg":0,"k":0,"o3":0},"confidence":"low|medium|high","note":"one short line: anything to watch, like fried items, sugar, refined flour, or meat if the meal is not vegetarian"}
 Units: kcal; protein p, carbs c, fat f, fibre fib, omega-3 o3 in grams; iron fe, calcium ca, vitamin C vc, zinc zn, magnesium mg, potassium k in mg; vitamin B12 b12, vitamin D d, folate fol in micrograms. If the photo is not food, reply {"dish":"not food"}.`;
- st.textContent=file?'Claude is looking at your photo…':'Claude is working it out…';
+ st.textContent=file?'Reading your photo…':'Working it out…';
  try{const r=await sample.json(prompt,{modelTier:'default',...(file?{images:[file]}:{}),cache:false});
   if(!r||r.dish==='not food'||!r.n){st.textContent='That didn’t look like a meal. Try another photo or describe it.';return}
   const n=zeroN();for(const k of NK){const v=Number(r.n[k]);n[k]=isFinite(v)&&v>=0&&v<20000?v:0}
@@ -1050,7 +1050,7 @@ What went well
 Gaps to fix
 Meals to add next week
 Keep within ${PR.his} vegetarian diet${PR.diet==='veg'?' without eggs':' with eggs'}. If there are fewer than 3 logged days, say what to log first.`;
- btn.disabled=true;st.textContent='Claude is reading your meals…';out.textContent='';
+ btn.disabled=true;st.textContent='Reading your meals…';out.textContent='';
  try{const r=await sample(prompt,{modelTier:'default',onText:({text})=>{out.textContent=text}});out.textContent=r.text;await setReco('food',{text:r.text,at:new Date().toISOString()});st.textContent='Updated just now and saved.'}
  catch(e){st.textContent=e?.code==='rate_limited'?'Too many requests just now. Try again in a few minutes.':'That didn’t come through. Try again later.'}finally{const b=$('frev');if(b)b.disabled=false}}
 
@@ -1148,7 +1148,7 @@ function ringsHtml(s,d){const mg=+d.moveGoal||lastGoal(s,'moveGoal'),mv=+d.move|
  ${(mv||d.movePct||d.exMin||d.standH)?`<div class="bars" style="margin-top:8px">${mv||!d.movePct?bar('Move',mv,mg,'kcal'):`<div class="b"><span>Move</span><span class="t"><i style="width:${Math.min(100,+d.movePct)}%"></i></span><span>about ${+d.movePct}%</span></div>`}${bar('Exercise',+d.exMin||0,30,'min')}${bar('Stand',+d.standH||0,12,'h')}</div>${pct?`<p class="hint">Move ring ${pct}% closed.${pct<60&&s===today()?' A 20-minute brisk walk adds roughly 100 kcal.':''}</p>`:''}`:''}</div>`}
 async function readRings(file){const st=$('rgst');const sample=await use('sample');if(!sample){st.textContent='Claude isn’t set up for this page yet.';return}
  let lim=null;try{lim=await sample.limits()}catch(e){}if(!lim?.images){st.textContent='Screenshots can’t be read in this view. Type the numbers instead.';return}
- st.textContent='Claude is reading your screenshot…';
+ st.textContent='Reading your screenshot…';
  const prompt=`This is a screenshot from the Fitness or Health app on an iPhone. Read the activity figures for the day it shows.
 Reply with only this JSON: {"date":"YYYY-MM-DD or empty if not shown","move":null,"moveGoal":null,"exercise":null,"stand":null,"steps":null,"movePct":null}
 move and moveGoal in kcal, exercise in minutes, stand in hours, steps as a count. Use null for anything not shown. If the picture shows only a ring with no numbers, set movePct to the percent of the Move ring that is filled and leave the rest null. If it is not a Fitness or Health screen, reply {"none":true}.`;
@@ -1252,7 +1252,7 @@ async function saveSetup(){const st=$('q-st'),v=id=>($('q-'+id)?.value??'').trim
 // a blood report from a photo
 async function readReport(file){const st=$('rpst');const sample=await use('sample');if(!sample){st.textContent='Photo reading isn’t switched on for this page. Type each result in the box below instead.';$('lab-v')?.focus();return}
  let lim=null;try{lim=await sample.limits()}catch(e){}if(!lim?.images){st.textContent='Photos can’t be read in this view.';return}
- st.textContent='Claude is reading your report…';
+ st.textContent='Reading your report…';
  const prompt=`This is a photo of a blood test report. List only the results outside the normal range. Reply with only this JSON: {"date":"YYYY-MM-DD or empty","items":[{"name":"test name","value":"result with unit and low or high","range":"normal range as printed","note":"one short plain line on what it usually means","ask":"one question to ask the doctor about it"}],"normal":"one line naming the main tests that were normal"}. Do not suggest any medicine or dose. If it is not a lab report, reply {"none":true}.`;
  try{const r=await sample.json(prompt,{modelTier:'default',images:[file],cache:false});if(!r||r.none||!Array.isArray(r.items)){st.textContent='That didn’t look like a lab report. Try a clearer photo.';return}
   const T=(x,n)=>String(x??'').slice(0,n);const items=r.items.slice(0,20).map((x,i)=>({id:'r'+i,name:T(x.name,60),value:T(x.value,60),range:T(x.range,60),note:T(x.note,160),ask:T(x.ask,160),medName:''}));
@@ -1290,7 +1290,7 @@ acts: times they did things that day, each {"k":"one of wake, bf, work, lunch, r
 meals: what they ate, each {"slot":"one of wake, bf, mid, lunch, eve, post, din","name":"the food with portions","n":{"kcal":0,"p":0,"c":0,"f":0,"fib":0,"fe":0,"ca":0,"b12":0,"d":0,"vc":0,"fol":0,"zn":0,"mg":0,"k":0,"o3":0}}, nutrients estimated from Indian food tables (kcal; g for p,c,f,fib,o3; mg for fe,ca,vc,zn,mg,k; µg for b12,d,fol).
 note: one short line for anything else worth keeping, like how they felt, or empty.
 Only include what the text says; leave the rest null or empty.`;
- st.textContent=sample?'Claude is reading it…':'Reading it…';
+ st.textContent=sample?'Reading it…':'Reading it…';
  try{const r=sample?await sample.json(prompt,{modelTier:'default',cache:false}):localWh(text,day);if(!r||typeof r!=='object'){st.textContent='That didn’t come through. Try again.';return}
   const num=(v,a,b)=>{const x=Number(v);return v!==null&&v!==''&&v!==undefined&&isFinite(x)&&x>=a&&x<=b?x:null},hhmm=v=>typeof v==='string'&&/^([01]?\d|2[0-3]):[0-5]\d$/.test(v)?v.padStart(5,'0'):null,T=(v,n)=>String(v??'').slice(0,n);
   let date=/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?r.date:day;if(date<lo||date>t)date=day;
@@ -1429,7 +1429,7 @@ How this week went: 2 or 3 sentences, honest, naming one win and the biggest gap
 What changes next week: 3 to 5 lines starting with "- ", each one specific change based on the log.
 Next week day by day: one line per day Monday to Sunday, "Mon: ..." with the session and one focus.
 If the log shows a reason to talk to a doctor (pain, very low energy for many days, loss faster than 1 kg a week), add one line at the end starting "Check with your doctor:". Never prescribe medicines or supplement doses.`;
- btn.disabled=true;st.textContent='Claude is reading your log…';out.textContent='';
+ btn.disabled=true;st.textContent='Reading your log…';out.textContent='';
  try{const r=await sample(prompt,{modelTier:'default',onText:({text})=>{out.textContent=text}});out.textContent=r.text;st.textContent='Saved with this week.';
   await setWeek(m,{review:r.text,reviewAt:new Date().toISOString()});$('revout').textContent=r.text}
  catch(e){st.textContent=e?.code==='not_granted'?'Claude was not allowed to read the page. Ask me in the chat instead.':e?.code==='rate_limited'?'Too many requests just now. Try again in a few minutes.':'The review did not come through. Try again later.'}
