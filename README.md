@@ -1,17 +1,21 @@
 # Family health tracker
 
-A daily health and fitness tracker for the family: day plan by the clock, workouts with animated demos and in-page videos, food with nutrients, Fitness rings, progress photos, medicines, doctor notes and a 52-week plan. Each person signs in with their own email and password and logs their own day; family members can see each other's logs.
+A daily health and fitness tracker for the family: day plan by the clock, workouts with animated demos and in-page videos, food with nutrients, Fitness rings, progress photos, medicines, doctor notes and a 52-week plan. Each person signs in with a name and password that the owner creates from the page and logs their own day; family members can see each other's logs.
 
 The page is plain HTML and JavaScript on GitHub Pages. The data lives in Supabase (schema `health`), protected by row-level security. No personal data is in this repository.
 
 ## One-time setup
 
-1. **Supabase SQL.** Open the Supabase project → SQL editor. Paste `setup/health-setup.sql`, change the two example emails in step 2 to yours (owner) and your wife's, and run it.
+1. **Supabase SQL.** Open the Supabase project → SQL editor. Paste `setup/health-setup.sql` as it is and run it. (Running it again is safe.)
 2. **Expose the schema.** Project Settings → Data API → Exposed schemas → add `health` → Save.
-3. **Sign-in.** Authentication → URL Configuration → Redirect URLs → Add URL → `https://merastoragedata.github.io/Personal/**` → Save. Without this, Supabase sends confirm and reset links to the Site URL (often localhost) instead of the page. Leave the Site URL as it is, so your tour planner keeps working. Under Authentication → Sign In / Providers → Email, keep Email turned on and keep **Confirm email** on, so a password can only be set by someone who can open that inbox.
+3. **Deploy the account helper.** Edge Functions → Deploy a new function → Via editor → name it exactly `health-admin` → replace the sample code with `supabase/functions/health-admin/index.ts` → Deploy. Then open the function's **Details** and turn **off** "Verify JWT with legacy secret" (or "Enforce JWT verification") → Save. The function checks who is calling by itself. It uses the project's service role key, which Supabase gives the function on the server; that key is never in the page or this repository.
 4. **GitHub Pages.** Repo → Settings → Pages → Deploy from a branch → `main`, folder `/ (root)` → Save. The page opens at `https://merastoragedata.github.io/Personal/`.
-5. **Set your passwords.** Each of you opens the page, taps **First time here**, enters the email from step 1 and picks a password (8 or more characters). Supabase sends one confirm email; open its link on the same phone and you're in. The phone then stays signed in. Later, **Forgot password** emails a reset link. No password is ever stored in this repository, and only the emails on the family list can open the data.
-6. **Move your log from the Claude page.** On the Claude page, Stats → Download my log for the GitHub page. On the new page, sign in, then use Import your file on the first screen.
+5. **Set up admin, right away.** Open the page. Because nobody owns the tracker yet, it shows **Set up admin**. Pick your sign-in name (for example `ashish`) and a password. You become the admin and are signed in, and this screen locks for good. Do this straight after step 3, since the first person to fill it in becomes the admin. If the page shows Sign in instead, an owner is already on the list from an earlier run of the SQL: run `delete from health.allow;` in the SQL editor, then reload the page.
+6. **Add your wife.** Tap your profile bar at the top → **Family accounts** → Add a person, with her sign-in name and a password. Tell her both in person. No email is sent and no inbox is needed. From the same screen you can **Set password** for anyone who forgets theirs, and anyone can use **Change password** in their own profile bar.
+
+7. **Move your log from the Claude page.** On the Claude page, Stats → Download my log for the GitHub page. On the new page, sign in, then use Import your file on the first screen.
+
+A sign-in name becomes `name@family.local` behind the scenes, so no real inbox is needed. Typing a full email address in the name box also works.
 
 ## Claude features (optional)
 
@@ -21,8 +25,6 @@ Reading food photos and written updates, blood report photos, the weekly review 
 2. Edge Functions → Secrets → add `ANTHROPIC_API_KEY` with your key from console.anthropic.com. Usage is charged to that key.
 
 ## Free-tier budget
-
-Supabase's built-in email sends only a few emails an hour, which is plenty for two people setting a password once. If a confirm or reset email doesn't arrive, wait an hour and try again.
 
 
 Each day's log is a few kilobytes and photos are shrunk to about 150 KB, so two people use a few MB a year of the 500 MB database and 1 GB storage.

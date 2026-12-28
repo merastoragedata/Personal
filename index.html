@@ -203,58 +203,99 @@ const FAM={me:null,owner:null,members:[],ai:null};window.__fam=FAM;
 let readyRes;const READY=new Promise(r=>readyRes=r);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-// ---- sign-in screen: each person's own email and password; email link only to set or reset it ----
-const BACK=location.origin+location.pathname;
-let mode='in',recovering=/[?&]reset=1/.test(location.search);
+// ---- sign-in screen: name (or email) and password only. Accounts are made by the owner in Supabase; no sign-up, no email links ----
+const DOM=(CFG.userDomain||'family.local').replace(/^@/,'');
+const toEmail=n=>{n=String(n||'').trim().toLowerCase();return n.includes('@')?n:n.replace(/\s+/g,'')+'@'+DOM};
 const eye='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-function pw(id,label,ac){return `<label class="field" style="margin-top:12px"><span>${label}</span><div style="display:flex;gap:6px"><input id="${id}" type="password" autocomplete="${ac}" minlength="8" style="flex:1"><button type="button" class="chip sm" data-eye="${id}" aria-label="Show or hide password" style="min-width:48px">${eye}</button></div></label>`}
-function showLogin(msg,m){if(m)mode=m;document.body.classList.add('login');let el=$('login');if(!el){el=document.createElement('div');el.id='login';document.body.prepend(el)}
- const T={in:['Sign in','Use the email and password you set for this tracker.'],first:['Set your password','First time here? Use the email the owner added to the family list, and pick a password of 8 or more characters. We send one email to confirm it’s yours.'],forgot:['Reset your password','We email you a link. Open it on this phone, then set a new password.'],newpw:['Choose a new password','Pick a password of 8 or more characters.']}[mode];
- el.innerHTML=`<div class="wrap" style="padding:0 12px"><div class="card hl" style="margin-top:28px;max-width:460px;margin-left:auto;margin-right:auto"><h2>${T[0]}</h2><p class="hint">${T[1]}</p>
- <form id="lg-f" novalidate>
- ${mode==='newpw'?'':`<label class="field" style="margin-top:12px"><span>Email</span><input id="lg-email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false"></label>`}
- ${mode==='in'?pw('lg-pw','Password','current-password'):mode==='forgot'?'':pw('lg-pw','New password','new-password')+pw('lg-pw2','Type it again','new-password')}
- <button class="btn" id="lg-go" type="submit" style="margin-top:14px;width:100%">${{in:'Sign in',first:'Set my password',forgot:'Email me a reset link',newpw:'Save my new password'}[mode]}</button></form>
+function pw(id,label,ac){return `<label class="field" style="margin-top:12px"><span>${label}</span><div style="display:flex;gap:6px"><input id="${id}" type="password" autocomplete="${ac}" style="flex:1"><button type="button" class="chip sm" data-eye="${id}" aria-label="Show or hide password" style="min-width:48px">${eye}</button></div></label>`}
+function eyes(el){el.querySelectorAll('[data-eye]').forEach(b=>b.onclick=()=>{const i=$(b.dataset.eye);i.type=i.type==='password'?'text':'password'})}
+function showLogin(msg){document.body.classList.add('login');let el=$('login');if(!el){el=document.createElement('div');el.id='login';document.body.prepend(el)}
+ el.innerHTML=`<div class="wrap" style="padding:0 12px"><div class="card hl" style="margin-top:28px;max-width:460px;margin-left:auto;margin-right:auto"><h2>Sign in</h2><p class="hint">Use the name and password the owner set for you.</p>
+ <form id="lg-f" novalidate><label class="field" style="margin-top:12px"><span>Name</span><input id="lg-name" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+ ${pw('lg-pw','Password','current-password')}
+ <button class="btn" id="lg-go" type="submit" style="margin-top:14px;width:100%">Sign in</button></form>
  <p class="hint" id="lg-st" role="status" aria-live="polite" style="margin-top:10px">${esc(msg||'')}</p>
- <div class="chips" style="margin-top:6px">${mode!=='in'&&mode!=='newpw'?'<button type="button" class="chip sm" data-m="in">I have a password</button>':''}${mode!=='first'&&mode!=='newpw'?'<button type="button" class="chip sm" data-m="first">First time here</button>':''}${mode!=='forgot'&&mode!=='newpw'?'<button type="button" class="chip sm" data-m="forgot">Forgot password</button>':''}</div></div></div>`;
- el.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const e=$('lg-email')?.value||'';showLogin('',b.dataset.m);if($('lg-email'))$('lg-email').value=e;($('lg-email')||$('lg-pw'))?.focus()});
- el.querySelectorAll('[data-eye]').forEach(b=>b.onclick=()=>{const i=$(b.dataset.eye);i.type=i.type==='password'?'text':'password'});
- const st=t=>$('lg-st').textContent=t;
- $('lg-f').onsubmit=async ev=>{ev.preventDefault();const email=$('lg-email')?.value.trim(),p1=$('lg-pw')?.value||'',p2=$('lg-pw2')?.value;
-  if(mode!=='newpw'&&!/^\S+@\S+\.\S+$/.test(email||'')){st('Enter your email first.');$('lg-email').focus();return}
-  if(mode!=='forgot'&&p1.length<8&&mode!=='in'){st('Use 8 or more characters for the password.');$('lg-pw').focus();return}
-  if(mode==='in'&&!p1){st('Enter your password.');$('lg-pw').focus();return}
-  if(p2!==undefined&&p1!==p2){st('The two passwords don’t match.');$('lg-pw2').focus();return}
-  const go=$('lg-go');go.disabled=true;st(mode==='forgot'?'Sending…':'One moment…');
-  try{let r;
-   if(mode==='in'){r=await sb.auth.signInWithPassword({email,password:p1});
-    if(r.error)st(/confirm/i.test(r.error.message)?'Open the link in the email we sent to confirm your address, then sign in.':/invalid/i.test(r.error.message)?'That email and password don’t match. If you haven’t set a password yet, tap First time here. Otherwise tap Forgot password.':'That didn’t go through: '+r.error.message)}
-   else if(mode==='first'){r=await sb.auth.signUp({email,password:p1,options:{emailRedirectTo:BACK}});
-    if(r.error)st(/registered|exists/i.test(r.error.message)?'This email already has a password. Sign in, or tap Forgot password.':/rate/i.test(r.error.message)?'Too many emails just now. Wait a while and try again.':'That didn’t go through: '+r.error.message);
-    else if(r.data?.session){}
-    else st('Check your email and open the confirm link on this phone. If you set a password before, sign in instead.')}
-   else if(mode==='forgot'){r=await sb.auth.resetPasswordForEmail(email,{redirectTo:BACK+'?reset=1'});
-    st(r.error?(/rate/i.test(r.error.message)?'Too many emails just now. Wait a while and try again.':'That didn’t go through: '+r.error.message):'If this email is on the family list, a reset link is on its way. Open it on this phone.')}
-   else{r=await sb.auth.updateUser({password:p1});
-    if(r.error)st('That didn’t go through: '+r.error.message);else{recovering=false;history.replaceState(null,'',BACK);const {data}=await sb.auth.getSession();if(data.session){entered=true;enter(data.session)}}}
-  }catch(e){st('That didn’t go through. Check your connection and try again.')}
+ <p class="hint" style="margin-top:4px">Forgot your password? Ask the owner to set a new one.</p></div></div>`;
+ eyes(el);const st=t=>$('lg-st').textContent=t;
+ $('lg-f').onsubmit=async ev=>{ev.preventDefault();const n=$('lg-name').value.trim(),p1=$('lg-pw').value;
+  if(!n){st('Enter your name.');$('lg-name').focus();return}if(!p1){st('Enter your password.');$('lg-pw').focus();return}
+  const go=$('lg-go');go.disabled=true;st('One moment…');
+  try{const r=await sb.auth.signInWithPassword({email:toEmail(n),password:p1});
+   if(r.error)st(/invalid/i.test(r.error.message)?'That name and password don’t match.':/confirm/i.test(r.error.message)?'This account isn’t switched on yet. Ask the owner to confirm it in Supabase.':/rate|many/i.test(r.error.message)?'Too many tries. Wait a few minutes and try again.':'That didn’t go through: '+r.error.message)}
+  catch(e){st('That didn’t go through. Check your connection and try again.')}
   go.disabled=false}}
+// ---- family accounts through the health-admin Edge Function (service key stays on the server) ----
+const ADMERR={'short password':'Use 8 or more characters for the password.','bad name':'Use letters and numbers for the name.','exists':'That name is already taken in this Supabase project. Pick another name.','on list':'That person is already on the family list.','locked':'The admin is already set up. Sign in instead.','owner only':'Only the owner can do this.','not on list':'That person isn’t on the family list.','no account':'No account was found for that name.','setup sql not run':'Run the setup SQL in Supabase first.'};
+async function adm(body){try{const {data,error}=await sb.functions.invoke('health-admin',{body});
+  if(error){let m='';try{m=(await error.context?.json?.())?.error||''}catch(e){}return {error:ADMERR[m]||(m?'That didn’t go through: '+m:'The account helper isn’t set up yet. Deploy health-admin in Supabase (see the README).')}}
+  if(data?.error)return {error:ADMERR[data.error]||'That didn’t go through: '+data.error};return data||{}}
+ catch(e){return {error:'That didn’t go through. Check your connection and try again.'}}}
+const nameOf=e=>String(e||'').endsWith('@'+DOM)?e.slice(0,-(DOM.length+1)):e;
+function showSetupAdmin(){document.body.classList.add('login');let el=$('login');if(!el){el=document.createElement('div');el.id='login';document.body.prepend(el)}
+ el.innerHTML=`<div class="wrap" style="padding:0 12px"><div class="card hl" style="margin-top:28px;max-width:460px;margin-left:auto;margin-right:auto"><h2>Set up admin</h2><p class="hint">Nobody has set up this tracker yet. Pick the sign-in name and password for the owner. This screen works once, then locks.</p>
+ <form id="sa-f" novalidate><label class="field" style="margin-top:12px"><span>Your sign-in name</span><input id="sa-name" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+ ${pw('sa-pw','Password (8 or more characters)','new-password')}${pw('sa-pw2','Type it again','new-password')}
+ <button class="btn" id="sa-go" type="submit" style="margin-top:14px;width:100%">Make me the admin</button></form>
+ <p class="hint" id="sa-st" role="status" aria-live="polite" style="margin-top:10px"></p></div></div>`;
+ eyes(el);const st=t=>$('sa-st').textContent=t;
+ $('sa-f').onsubmit=async ev=>{ev.preventDefault();const n=$('sa-name').value.trim(),p1=$('sa-pw').value,p2=$('sa-pw2').value;
+  if(!n){st('Enter a sign-in name.');return}if(p1.length<8){st('Use 8 or more characters for the password.');return}if(p1!==p2){st('The two passwords don’t match.');return}
+  $('sa-go').disabled=true;st('Setting up…');const email=toEmail(n);const r=await adm({action:'setup',email,password:p1});
+  if(r.error){st(r.error);$('sa-go').disabled=false;return}
+  st('Signing you in…');const s2=await sb.auth.signInWithPassword({email,password:p1});if(s2.error){showLogin('Your admin account is ready. Sign in with it.')}}}
+window.__admin=async()=>{let el=$('fam-adm');if(!el){el=document.createElement('div');el.id='fam-adm';el.className='ov';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','fa-h');document.body.append(el)}
+ el.classList.add('v');el.onclick=e=>{if(e.target===el)el.classList.remove('v')};
+ const draw=async(msg)=>{el.innerHTML=`<div class="ovb"><div class="ovh"><h2 id="fa-h">Family accounts</h2><button class="x" type="button" data-fax aria-label="Close">×</button></div><p class="hint">Loading…</p></div>`;
+  el.querySelector('[data-fax]').onclick=()=>el.classList.remove('v');
+  const r=await adm({action:'list'});const box=el.querySelector('.ovb');
+  if(r.error){box.querySelector('.hint').textContent=r.error;return}
+  box.innerHTML=`<div class="ovh"><h2 id="fa-h">Family accounts</h2><button class="x" type="button" data-fax aria-label="Close">×</button></div>
+  ${msg?`<div class="tip acc" role="status">${esc(msg)}</div>`:''}
+  ${(r.accounts||[]).map((a,i)=>`<div class="row" style="flex-wrap:wrap"><div style="flex:1"><b>${esc(a.name||nameOf(a.email))}</b>${a.owner?' <small style="display:inline">(admin)</small>':''}<small>Signs in as ${esc(nameOf(a.email))}</small></div><button class="chip sm" type="button" data-setpw="${i}">Set password</button>
+   <form data-pwf="${i}" hidden novalidate style="flex-basis:100%">${pw('fa-p'+i,'New password for '+esc(nameOf(a.email)),'new-password')}<button class="btn" type="submit" style="margin-top:10px;width:100%">Save password</button><p class="hint" role="status" data-pst></p></form></div>`).join('')}
+  <h3 style="margin-top:16px">Add a person</h3><form id="fa-add" novalidate><label class="field" style="margin-top:8px"><span>Sign-in name</span><input id="fa-name" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+  ${pw('fa-pw','Password (8 or more characters)','new-password')}<button class="btn" type="submit" style="margin-top:12px;width:100%">Add to the family list</button><p class="hint" id="fa-st" role="status" aria-live="polite"></p></form>
+  <p class="hint" style="margin-top:8px">Tell them their name and password in person. They can change the password later from their own profile bar.</p>`;
+  eyes(box);box.querySelector('[data-fax]').onclick=()=>el.classList.remove('v');
+  box.querySelectorAll('[data-setpw]').forEach(b=>b.onclick=()=>{const f=box.querySelector(`[data-pwf="${b.dataset.setpw}"]`);f.hidden=!f.hidden;if(!f.hidden)f.querySelector('input').focus()});
+  box.querySelectorAll('[data-pwf]').forEach(f=>f.onsubmit=async ev=>{ev.preventDefault();const i=+f.dataset.pwf,a=r.accounts[i],p1=f.querySelector('input').value,st=f.querySelector('[data-pst]');
+   if(p1.length<8){st.textContent='Use 8 or more characters for the password.';return}st.textContent='Saving…';const x=await adm({action:'setpw',email:a.email,password:p1});
+   if(x.error)st.textContent=x.error;else draw('New password saved for '+(a.name||nameOf(a.email))+'.')});
+  $('fa-add').onsubmit=async ev=>{ev.preventDefault();const n=$('fa-name').value.trim(),p1=$('fa-pw').value,st=t=>$('fa-st').textContent=t;
+   if(!n){st('Enter a sign-in name.');return}if(p1.length<8){st('Use 8 or more characters for the password.');return}
+   st('Adding…');const x=await adm({action:'create',email:toEmail(n),password:p1});if(x.error)st(x.error);else draw(nameOf(toEmail(n))+' can now sign in.')}};
+ draw()};
+// ---- change password, for the signed-in person ----
+window.__chpw=()=>{let el=$('chpw');if(!el){el=document.createElement('div');el.id='chpw';el.className='ov';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','cp-h');document.body.append(el)}
+ el.innerHTML=`<div class="ovb"><div class="ovh"><h2 id="cp-h">Change password</h2><button class="x" type="button" data-cpx aria-label="Close">×</button></div>
+ <form id="cp-f" novalidate>${pw('cp-old','Current password','current-password')}${pw('cp-new','New password (8 or more characters)','new-password')}${pw('cp-new2','Type it again','new-password')}
+ <button class="btn" id="cp-go" type="submit" style="margin-top:14px;width:100%">Save new password</button></form><p class="hint" id="cp-st" role="status" aria-live="polite" style="margin-top:10px"></p></div>`;
+ el.classList.add('v');eyes(el);$('cp-old').focus();const st=t=>$('cp-st').textContent=t;
+ el.querySelector('[data-cpx]').onclick=()=>el.classList.remove('v');el.onclick=e=>{if(e.target===el)el.classList.remove('v')};
+ $('cp-f').onsubmit=async ev=>{ev.preventDefault();const o=$('cp-old').value,n1=$('cp-new').value,n2=$('cp-new2').value;
+  if(!o){st('Enter your current password.');return}if(n1.length<8){st('Use 8 or more characters for the new password.');return}if(n1!==n2){st('The two new passwords don’t match.');return}
+  const go=$('cp-go');go.disabled=true;st('One moment…');
+  try{const {data}=await sb.auth.getSession();const email=data.session?.user?.email;
+   const chk=await sb.auth.signInWithPassword({email,password:o});
+   if(chk.error){st('Your current password isn’t right.');go.disabled=false;return}
+   const r=await sb.auth.updateUser({password:n1});
+   if(r.error)st('That didn’t go through: '+r.error.message);else{st('');el.querySelector('.ovb').innerHTML='<div class="ovh"><h2>Password changed</h2><button class="x" type="button" data-cpx aria-label="Close">×</button></div><p>Use the new password next time you sign in.</p>';el.querySelector('[data-cpx]').onclick=()=>el.classList.remove('v')}}
+  catch(e){st('That didn’t go through. Check your connection and try again.')}
+  go.disabled=false}};
 function hideLogin(){document.body.classList.remove('login');$('login')?.remove()}
 async function loadMembers(){const {data,error}=await sb.from('members').select('user_id,email,name,is_owner,answers');if(error)throw error;
  FAM.members=data||[];FAM.owner=FAM.members.find(m=>m.is_owner)||null}
 async function enter(session){const u=session.user;
  try{let {data:me}=await sb.from('members').select('user_id,email,name,is_owner,answers').eq('user_id',u.id).maybeSingle();
-  if(!me){const {error}=await sb.from('members').insert({user_id:u.id,email:u.email});if(error){showLogin('This email isn’t on the family list for this tracker. Ask the owner to add it.');await sb.auth.signOut();return}
+  if(!me){const {error}=await sb.from('members').insert({user_id:u.id,email:u.email});if(error){showLogin('This account isn’t on the family list for this tracker. Ask the owner to add it.');await sb.auth.signOut();return}
    ({data:me}=await sb.from('members').select('user_id,email,name,is_owner,answers').eq('user_id',u.id).maybeSingle())}
   FAM.me=me;await loadMembers();
   if(!FAM.owner){showLogin('The tracker’s owner hasn’t signed in yet. Ask them to sign in first.');return}
   hideLogin();readyRes()}
  catch(e){showLogin('Your log couldn’t be reached: '+(e?.message||'try again'))}}
 let entered=false;
-sb.auth.onAuthStateChange((ev,session)=>{if(ev==='PASSWORD_RECOVERY')recovering=true;
- if(session&&recovering){showLogin('','newpw');return}
- if(session&&!entered){entered=true;setTimeout(()=>enter(session),0)}if(ev==='SIGNED_OUT'){entered=false;showLogin('','in')}});
-sb.auth.getSession().then(({data})=>{if(!data.session)showLogin(recovering?'This reset link has expired or was opened in another browser. Ask for a new one.':'',recovering?'forgot':'in')});
+sb.auth.onAuthStateChange((ev,session)=>{if(session&&!entered){entered=true;setTimeout(()=>enter(session),0)}if(ev==='SIGNED_OUT'){entered=false;showLogin()}});
+sb.auth.getSession().then(async({data})=>{if(data.session)return;showLogin();const r=await adm({action:'status'});if(r.needsAdmin&&!entered)showSetupAdmin()});
 window.__signOut=()=>sb.auth.signOut().then(()=>location.reload());
 // ---- db: same paths as the Claude page ----
 // '' prefix = the owner's log; 'people/<id>/…' = that member's log; 'people' = member setup answers
@@ -1176,7 +1217,7 @@ function startProfile(key){for(const [s] of Object.entries(dirty).filter(([,v])=
  document.body.classList.toggle('ro',RO());render();subscribe()}
 function whoHtml(){const ks=Object.keys(PEOPLE).filter(k=>PEOPLE[k]?.name);
  const all=[['',String(OWN_ANS()?.name||window.__fam?.owner?.name||'Owner').slice(0,30)],...ks.map(k=>[k,String(PEOPLE[k].name).slice(0,30)])];
- return `<div class="wrap" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding-top:8px"><span class="hint" style="display:inline">Profile:</span>${all.map(([k,n])=>`<button class="chip sm ${VIEW_KEY===k?'on':''}" data-who="${esc(k)}">${esc(n)}${k===MYKEY?' (you)':''}</button>`).join('')}</div>${VIEW_KEY===MYKEY?`<div class="wrap" style="display:flex;gap:6px;flex-wrap:wrap"><button class="chip sm" data-editsetup="1" style="margin-top:6px">Edit my setup answers</button><button class="chip sm" data-signout="1" style="margin-top:6px">Sign out</button></div>`:''}${RO()?`<div class="wrap"><div class="tip">You’re looking at ${esc(PR.name)}’s log. Only ${esc(PR.name)} can change it.</div></div>`:''}`}
+ return `<div class="wrap" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding-top:8px"><span class="hint" style="display:inline">Profile:</span>${all.map(([k,n])=>`<button class="chip sm ${VIEW_KEY===k?'on':''}" data-who="${esc(k)}">${esc(n)}${k===MYKEY?' (you)':''}</button>`).join('')}</div>${VIEW_KEY===MYKEY?`<div class="wrap" style="display:flex;gap:6px;flex-wrap:wrap"><button class="chip sm" data-editsetup="1" style="margin-top:6px">Edit my setup answers</button>${window.__fam?.me?.is_owner?`<button class="chip sm" data-famadm="1" style="margin-top:6px">Family accounts</button>`:''}<button class="chip sm" data-chpw="1" style="margin-top:6px">Change password</button><button class="chip sm" data-signout="1" style="margin-top:6px">Sign out</button></div>`:''}${RO()?`<div class="wrap"><div class="tip">You’re looking at ${esc(PR.name)}’s log. Only ${esc(PR.name)} can change it.</div></div>`:''}`}
 // first-time questions
 const QDEF={name:'',sex:'woman',age:'',height:'',weight:'',goal:'',goalBy:'',diet:'egg',wake:'07:30',bed:'23:00',wo:'18:00',woDays:'3',fast:'',equip:'none',skin:'',likes:'',cond:'',preg:'no',periods:true};
 function setupHtml(){const q={...QDEF,...(setupEdit?((MYKEY?PEOPLE[MYKEY]:OWN_ANS())||{}):{})};const sel=(id,opts,v)=>`<select id="${id}" style="min-height:44px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit">${opts.map(([a,b])=>`<option value="${esc(a)}" ${String(v)===String(a)?'selected':''}>${esc(b)}</option>`).join('')}</select>`;
@@ -1294,6 +1335,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.id==='q-save'){saveSetup();return}
  if(b.id==='q-cancel'){SETUP=false;setupEdit=false;render();return}
  if(b.dataset.signout){window.__signOut?.();return}
+ if(b.dataset.chpw){window.__chpw?.();return}
+ if(b.dataset.famadm){window.__admin?.();return}
  if(b.dataset.editsetup){setupEdit=true;SETUP=true;render();scrollTo(0,0);return}
  if(RO()&&b.closest('#view')&&!(b.dataset.demo||b.dataset.timer||b.dataset.phgo||['xls'].includes(b.id))){roMsg();return}
  if(b.dataset.demo){openDemo(b.dataset.demo,b.dataset.grp,b);return}

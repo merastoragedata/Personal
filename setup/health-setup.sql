@@ -1,5 +1,5 @@
 -- Family health tracker: one-time setup in the Supabase SQL editor.
--- Before running: replace the two example emails in step 2 with yours and your wife's.
+-- Run it as it is: accounts are made later from the tracker page (Set up admin, then Family accounts).
 -- Safe to run again; it only adds what is missing.
 
 -- 1. Schema and tables
@@ -28,12 +28,9 @@ create table if not exists health.docs(
   constraint docs_size check (pg_column_size(data) < 200000)
 );
 
--- 2. Who may use the tracker (edit these two lines, keep the quotes)
-insert into health.allow(email, is_owner) values
-  ('owner@example.com', true),
-  ('wife@example.com', false)
-on conflict (email) do update set is_owner = excluded.is_owner;
--- Remove the example rows if you ran this before editing them:
+-- 2. Who may use the tracker. Rows are added by the health-admin function from the page.
+alter table health.allow add column if not exists user_id uuid;
+-- Old example rows from earlier versions of this file:
 delete from health.allow where email like '%@example.com';
 
 -- 3. Helper: is the signed-in person on the family list?
@@ -88,6 +85,10 @@ grant usage on schema health to authenticated;
 grant select, insert, update on health.members to authenticated;
 grant select, insert, update, delete on health.docs to authenticated;
 grant execute on function health.is_member() to authenticated;
+-- the health-admin function (server side only) manages the family list and accounts
+grant usage on schema health to service_role;
+grant select, insert, update, delete on health.allow to service_role;
+grant select on health.members to service_role;
 
 -- 6. Live updates between your two phones
 do $$ begin
