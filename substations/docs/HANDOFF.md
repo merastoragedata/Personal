@@ -11,7 +11,7 @@ Written 30-Dec-2026 for a new Claude session. Read this first, then `DESIGN.md`.
 | Done | A copy of the Karjat portal in `substations/`, cut off from Karjat's database and running on made-up data; the design |
 | Not done | Every new feature: stored layout, upload, new substations, access, line losses, divisions |
 | Site | https://merastoragedata.github.io/Personal/substations/ |
-| Karjat portal | Separate repo `merastoragedata/energy-audit`, looked after in its own session. **Do not change it from here.** |
+| Karjat portal | Separate repo `merastoragedata/energy-audit`, looked after in its own session. **Do not change it from here.** It is discontinued only after this portal is final; **both must work until then** (DESIGN.md section 12) |
 
 ## What the owner asked for
 1. Downloads page renamed **Download and Upload**, with a section for older data: download an empty Excel made for that substation's bays, fill it, upload it, stored in the database.
@@ -25,6 +25,8 @@ Written 30-Dec-2026 for a new Claude session. Read this first, then `DESIGN.md`.
 9. Separate page for connecting lines: MUs at both ends and line loss. Far-end readings can be typed, daily or monthly, past or present, all optional. When the other substation's data arrives, offer to accept it. Only MUs of the far substation are visible. T-off lines supported.
 10. Each line has a responsible division. If that division is not registered, show the loss to the available substation and name the division.
 11. Divisions with an in-charge who sees all substations and lines under them, connecting lines to other divisions, and other divisions or substations the admin allows.
+
+12. When this portal is final, Karjat moves into it and the Karjat-only portal is discontinued. **Until then both portals must function.**
 
 ## Rules from the owner
 - The repo is **public**. Never commit real readings, meter serial numbers, email addresses, passwords, PINs, keys, Google Sheet, form or Drive IDs, or an Apps Script `/exec` link. A Supabase *publishable* key may be in `config.js`.
@@ -54,7 +56,7 @@ Plain JavaScript modules, no build step. Open with any web server from the repo 
 | `card.js`, `rhub.js`, `flowdoc.js`, `flowdata.js`, `sld.js` | Report cards, reports hub, energy flow |
 | `maxload.js`, `maxreg.js` | Maximum loading and its electrical checks |
 | `intr.js`, `timing.js`, `station.js`, `settle.js` | Interruptions, reading time, station supply, settlement plan |
-| `sheetreq.js` | Google Sheet approvals: Karjat only, to be removed |
+| `sheetreq.js` | Google Sheet approvals: Karjat only. Keep or remove after question 4 in DESIGN.md section 11 |
 
 `docs/AUDIT-LOGIC.md` explains every calculation and check. The parts on Google Sheet, Apps Script and sync are Karjat only.
 
@@ -62,6 +64,7 @@ Plain JavaScript modules, no build step. Open with any web server from the repo 
 
 ## Points to be careful about
 - **Password fingerprint is weak.** The one shared with EPM (`epmHash` in `api.js`) is a short 32-bit number, so different passwords can match. Before other substations join, plan a move to proper hashing on the server, together with EPM. Do not store the secret code this way.
+- **The database project is shared** by EPM, the Karjat portal and the health tracker. A change to the shared users or sign-in must be tested with all that use it first.
 - **Approving a user today lets them into EPM as well.** The portal tick works there only after EPM checks it.
 - **Same web address as the Karjat portal and the health tracker,** so browser storage is shared. Keep the `ssa.` prefix.
 - **TBC used by two bays in one day,** or also working as bus coupler, cannot be split without readings at the start and end of the transfer.

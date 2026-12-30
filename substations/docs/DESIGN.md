@@ -16,7 +16,7 @@ Any substation can use this portal for its energy audit. The admin creates it, i
 ## 2. Approach
 A **new portal in its own folder**, started from a copy of the Karjat portal, which stays as it is and is looked after separately (owner). Extending the Karjat portal was chosen first and then replaced by this. A separate copy for each substation was rejected, because line losses and divisions need all substations together.
 
-Karjat can be set up here later as one of the substations, for line losses and divisions. How its readings would get here is open (section 11).
+**Karjat moves here at the end (owner).** Once this portal is final, the Karjat-only portal is discontinued. Until then **both must keep working**. See section 12.
 
 ## 3. Substation setup (admin)
 Steps, saved as a draft until **Activate**. The same information can be filled in an Excel sheet and uploaded.
@@ -129,7 +129,7 @@ The Downloads page is renamed **Download and Upload**, with two sections. Downlo
 - **Layout:** the fixed list in `assets/js/channels.js` becomes a stored layout for each substation. The engine, entry, reports, diagram and downloads read from it.
 - **Database:** the same Supabase project as EPM, because the user list is shared, but in a **new schema of its own**. Nothing is written to the Karjat schema `kea`.
 - **Access:** tables closed to the browser. Every read and save goes through a function that checks the session, the portal tick, the substation and the permission.
-- **Google Sheet code** (Apps Script calls, sheet approvals, sync) is removed from this copy.
+- **Google Sheet code** (Apps Script calls, sheet approvals, sync) stays unused in this copy until question 4 in section 11 is answered. It is then removed, or kept for Karjat.
 - **Reports:** the present format, with columns made from each substation's layout.
 - **Diagram:** drawn from the layout.
 - **Browser storage:** all names start with `ssa.`, because this portal and the Karjat one share the address `merastoragedata.github.io`.
@@ -150,6 +150,15 @@ Access comes before real data, so no substation's readings are stored before the
 1. Approval of this design, with the **(my call)** items.
 2. May EPM and the Karjat portal be changed to check the portal tick? Which repo holds EPM?
 3. Is the editor login shared by the shift? The design assumes yes and asks the operator's name on saving.
-4. Should Karjat also appear here? If so: read its data from the Karjat database (view only), or upload it by Excel?
+4. After the move, should Karjat's Google Sheet and Google Form still be kept in step? If yes, the sheet sync must be carried over before the old portal stops.
 5. The first new substation, with the details of section 3.
-6. For Karjat, if included: sectionalisers, multiplying factors, the usual TBC setting of each feeder, and the division responsible for each line. From its bay list, 400 kV looks like one and a half breaker and 220 kV two main and one transfer; this is not confirmed.
+6. For Karjat, before it is set up here: sectionalisers, multiplying factors, the usual TBC setting of each feeder, and the division responsible for each line. From its bay list, 400 kV looks like one and a half breaker and 220 kV two main and one transfer; this is not confirmed.
+
+## 12. Moving Karjat and closing the old portal
+1. **Until the move:** Karjat's staff enter readings only in the Karjat portal. This portal reads Karjat's data **view only**, so there is never a second place to enter the same reading **(my call)**.
+2. **Copy the history:** readings, interruptions, remarks, maximum loading, settings and change log.
+3. **Run side by side** for at least one full month **(my call)**. Every loss, report and maximum must be the same in both. Differences are listed and explained.
+4. **Change over on a fixed day,** with the owner's yes: entry opens here for Karjat, and the old portal becomes view only.
+5. **Close the old portal** only when the owner says so. Its address then sends people here, and a full backup of its data is kept.
+
+Until step 4, nothing done for this portal may change the Karjat database tables, functions, Google Sheet sync or shared sign-in in a way that stops the Karjat portal or EPM.
