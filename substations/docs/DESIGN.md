@@ -1,9 +1,9 @@
 # Many substations, uploads, line losses and divisions – design
 
-Status: **not yet approved as a whole.** The owner has settled the points marked (owner). Items marked **(my call)** were proposed by Claude and still need a yes.
+Status: **revised 30-Dec-2026, waiting for approval as a whole.** The owner has settled the points marked (owner). Items marked **(my call)** were proposed by Claude and still need a yes.
 
 ## 1. Purpose
-Any substation can use this portal for its energy audit. The admin creates it, its own staff upload old data and enter new readings, and losses are seen for substations, connecting lines and divisions.
+Any substation can use this portal for its energy audit. The admin only approves or creates the substation name; its editor does the whole setup, and its staff upload old data and enter new readings, and losses are seen for substations, connecting lines and divisions.
 
 **Must not happen**
 - The present Karjat portal, its data or its Google Sheet are touched in any way. This is a separate portal (owner).
@@ -18,10 +18,12 @@ A **new portal in its own folder**, started from a copy of the Karjat portal, wh
 
 **Karjat moves here at the end (owner).** Once this portal is final, the Karjat-only portal is discontinued. Until then **both must keep working**. See section 12.
 
-## 3. Substation setup (admin)
+## 3. Substation setup (by its editor)
+The admin gives only the substation name and division. The editor fills everything below (owner).
+
 Steps, saved as a draft until **Activate**. The same information can be filled in an Excel sheet and uploaded.
 
-1. **Substation:** name, short name, division, daily reading time, first date of data.
+1. **Substation:** short name, daily reading time, first date of data.
 2. **Voltage levels:** any of 765, 400, 220, 132, 110, 100, 66, 33, 22, 11 kV.
 3. **Bus arrangement for each level:**
    - one and a half breaker
@@ -32,16 +34,18 @@ Steps, saved as a draft until **Activate**. The same information can be filled i
    - double bus, double breaker
    - ring (mesh)
 
-   Sectionaliser: yes or no **for each bus**. The arrangement suggests its tie, coupler, transfer and sectionaliser bays; the admin can add or remove any.
+   Sectionaliser: yes or no **for each bus**. The arrangement suggests its tie, coupler, transfer and sectionaliser bays; the editor can add or remove any.
 4. **Bays:** number for each level, then for each bay: number, name, short name for phones, type (line, ICT, PTR, tie, coupler, TBC, sectionaliser, reactor or capacitor, station transformer, spare), date commissioned.
+   - **Line owner,** for line bays: MSETCL, PGCIL, MSEDCL, HV consumer, EHV consumer, or other (typed) (owner).
    - **Count in losses:** on for lines, ICTs and PTRs; off for tie, coupler, TBC and sectionaliser.
    - **Show average load:** can be on for any bay with a meter.
 5. **ICTs and PTRs, asked separately:** number of each, MVA, voltages, HV bay, LV bay, and tertiary bay if loaded. Their bays are added to the right bus.
 6. **Meters:** for each metered bay, unit (kWh or MWh), multiplying factor, number of digits, import and export direction. Meter changes are kept with the date, last old reading and first new reading.
 7. **Parallel equipment:** lines, ICTs or PTRs that run in parallel, to compare their readings.
-8. **Station supply:** import and export meters, and whether that energy is already measured by another bay.
-9. **Limits:** loss % for the substation, each bus and each transformer; line ampere ratings.
-10. **Review:** diagram, list of what is counted where, and what is missing.
+8. **Edge of the substation loss, for each low-voltage level (my call):** the outgoing feeders where they are read daily, otherwise the PTR LV meter.
+9. **Station supply:** import and export meters, and whether that energy is already measured by another bay.
+10. **Limits:** loss % for the substation, each bus and each transformer; line ampere ratings.
+11. **Review:** diagram, list of what is counted where, and what is missing.
 
 A later change to the layout takes effect from a date, so older months keep their own layout **(my call)**.
 
@@ -52,7 +56,7 @@ A later change to the layout takes effect from a date, so older months keep thei
 - **ICT or PTR loss** = energy in − energy out over HV, LV and tertiary.
 - **Bus arrangement does not change these formulas.** It decides which bays exist, the diagram and the checks.
 - **Station supply** is shown on its own, and is not counted twice where another bay already measures it.
-- A total is shown only when every counted meter has a reading; otherwise it names the missing one.
+- A total is shown only when every counted meter has a reading; otherwise it names the missing one. (The Karjat portal counts a blank as zero, so the two differ on such days.)
 
 ### Bay on TBC
 Each bay has a usual setting, and it can be changed for one day:
@@ -86,7 +90,9 @@ The Downloads page is renamed **Download and Upload**, with two sections. Downlo
 - Other sheets by the same method: past maximum loading, interruptions, far-end line readings, and new substation setup.
 
 ## 6. Connecting lines (separate page)
-- The admin creates a line with its name, voltage, length (optional), responsible division, and its ends. An end is a bay in the portal, or a named substation outside it.
+- **Loss is worked out** for MSETCL and PGCIL lines above 33 kV. It is never worked out for 33, 22 and 11 kV feeders (owner). For MSEDCL, HV consumer, EHV consumer and other lines it is off, and the editor can turn it on above 33 kV **(my call)**.
+- Only MSETCL lines count in a division's loss; others are shown with the owner's name **(my call)**.
+- The editor creates a line with its name, voltage, length (optional), responsible division, and its ends. An end is a bay in the portal, or a named substation outside it.
 - **T-off lines** have three or more ends.
 - **Line loss** = energy sent into the line at all ends − energy taken from it at all ends. It stays right when the flow reverses. Loss % is on the energy sent in.
 - Shown: MUs at each end, loss in MU and %, day and month trends, parallel circuits side by side.
@@ -101,58 +107,78 @@ The Downloads page is renamed **Download and Upload**, with two sections. Downlo
 **Who sees it:** each substation sees only that line's MUs from the far end, nothing else. The loss counts under the responsible division. If that division or substation is not in the portal, the loss is shown to the available substation with the responsible division's name.
 
 ## 7. Divisions
-- The admin creates divisions, places substations in them and appoints a division in-charge.
+- The admin creates divisions, picks the division when a substation is accepted or created, and creates the division in-charge's login **(my call)**.
 - The division page has total loss, substations and lines ranked by loss, connecting lines to other divisions, and substations with readings pending.
 - The admin can also allow selected other divisions or substations.
 - A division in-charge views only, and can send a correction request to the substation **(my call)**.
 
 ## 8. Users and access
+
+### One user system for every portal (owner)
+- EPM, the Karjat portal, this portal and any later one use **one user list and one sign-in**. A changed password or a removed user applies to every portal that person can open.
+- **The admin ticks which portals each user may open.** A user of another portal cannot sign in here or see any substation unless ticked. A new substation user gets this portal only.
+- The role is kept for each portal, so an editor here is not an admin in EPM.
+
+### How a substation joins (owner)
+**By request**
+1. The person gives only the substation name, own name, email ID and SAP employee ID.
+2. The request goes to the admin, who accepts or rejects it. Nothing can be seen before that.
+3. On acceptance the substation is created with a temporary user ID and password for its editor. The admin sends them from a ready-made email **(my call)**.
+
+**By the admin:** the admin enters the substation name, its division and a temporary user ID and password. Nothing more.
+
+**First sign-in, both ways:** the editor chooses a permanent user ID and password, sets a secret code, fills any missing personal details, then does the setup of section 3. A temporary password works once and lapses after 7 days **(my call)**.
+
+### Who can do what
 | User | Can do |
 |---|---|
-| Admin | Everything: substations, divisions, lines, users, permissions, approvals |
+| Admin | Accept or create substations, extra editors, divisions and portal ticks; reset a login when the secret code is forgotten |
+| Editor | Full setup, readings, uploads and corrections of own substation; creates its viewer |
+| Viewer (one) | View own substation |
 | Division in-charge | View own division, and others if allowed |
-| Substation editor (one) | Enter, upload and correct own substation's data |
-| Substation viewer (one) | View what is allowed |
 
-- **Sign-up:** a person registers with name, password, secret code, substation and role. The admin approves before it works. A place already filled is refused. Existing EPM users keep their login.
-- **Who entered it:** the editor login may be shared by a shift, so the operator's name is asked on saving and remembered on that device **(my call)**.
-- **Pages, reports and downloads:** the admin switches each on or off for a substation, division or single user.
-- **The database checks every request** for user, substation and permission. Hiding a page is not the protection.
-- **Forgotten password:** the secret code allows a new password. Five wrong tries lock it for 15 minutes. If the code is forgotten, the admin resets the password and the user sets a new code at next sign-in.
-- **Admin passwords** cannot be reset with a secret code, only by another admin **(my call)**.
-- **One user list, shared with EPM (owner).** The admin ticks which portals each user may open, for example EPM, Karjat energy audit and this portal.
-  - A person who registers here gets only this portal ticked **(my call)**.
-  - Changing a password changes it for every portal.
-  - **EPM and the Karjat portal must check the tick when someone signs in.** Today both let in any approved user, so until they are changed the tick protects only this portal. Changing them needs the owner's go-ahead.
+- **One editor for each substation,** unless the admin creates more (owner).
+- A substation user sees only that substation, and the far-end MUs of its connecting lines.
+- **Pages, reports and downloads** are all open to a substation's own users at first. The admin can switch any off, but never has to.
+- **Who entered it:** each editor has an own login. If a login is shared by a shift, the operator's name is asked on saving **(my call)**.
+
+### Existing users (owner)
+- Every existing user becomes an editor of Karjat, with no approval. Admins also stay admins. EPM roles do not change.
+- At the next sign-in each must fill the missing details (name, email ID, SAP employee ID), a new password and a secret code before any portal opens. The user ID stays the same.
+
+### Passwords
+- At least 8 characters. Passwords and secret codes are stored only as bcrypt hashes made on the server. The admin never sees them, only the temporary password.
+- Five wrong tries lock the account for 15 minutes, for the password and the secret code alike.
+- **Forgotten password:** the secret code allows a new one. **Forgotten secret code:** the admin gives a temporary password, and the user sets both again.
+- **Admin passwords** can be reset only by another admin **(my call)**.
+- **The server checks every request** for user, role, portal and substation, and takes them from the sign-in, never from the browser.
+- Email and SAP employee ID are seen only by that user and the admin.
 
 ## 9. How it is built
 - **Layout:** the fixed list in `assets/js/channels.js` becomes a stored layout for each substation. The engine, entry, reports, diagram and downloads read from it.
 - **Database:** the same Supabase project as EPM, because the user list is shared, but in a **new schema of its own**. Nothing is written to the Karjat schema `kea`.
 - **Access:** tables closed to the browser. Every read and save goes through a function that checks the session, the portal tick, the substation and the permission.
-- **Google Sheet code** (Apps Script calls, sheet approvals, sync) stays unused in this copy until question 4 in section 11 is answered. It is then removed, or kept for Karjat.
+- **Google Sheet code** (Apps Script calls, sheet approvals, sync) stays unused in this copy until question 3 in section 11 is answered. It is then removed, or kept for Karjat.
 - **Reports:** the present format, with columns made from each substation's layout.
 - **Diagram:** drawn from the layout.
 - **Browser storage:** all names start with `ssa.`, because this portal and the Karjat one share the address `merastoragedata.github.io`.
 
 ## 10. Order of work
-1. **Stored layout** in place of the fixed Karjat list, on made-up data. The Karjat layout is kept as a test layout.
-2. **Database, sign-in and access:** schema, shared users, portal ticks, permissions, secret code.
-3. **New substation setup,** entry, losses, TBC settings and reports.
+1. **Shared sign-in** for EPM, the Karjat portal and this one: tested on a copy, backup taken, then EPM and Karjat are switched together. Needs the owner's yes before anything live changes.
+2. **Stored layout** in place of the fixed Karjat list, on made-up data. The Karjat layout is kept as a test layout. Then this portal's own database schema and access.
+3. **Substation request and setup,** entry, losses, TBC settings and reports.
 4. **Download and Upload.**
 5. **Connecting lines,** far-end readings and T-off.
 6. **Divisions.**
 
 Access comes before real data, so no substation's readings are stored before they are protected.
 
-**Tests at every step:** with the Karjat test layout, all losses, checks and reports must equal those of the Karjat portal on the same made-up readings. Also tested: a 220/132/33 kV substation with PTRs and TBC, a 400 kV one and a half breaker one, and a small single-bus one with a T-off line.
+**Tests at every step:** with the Karjat test layout, all losses, checks and reports must equal those of the Karjat portal on the same made-up readings, for days with no blank reading. Also tested: a 220/132/33 kV substation with PTRs and TBC, a 400 kV one and a half breaker one, and a small single-bus one with a T-off line.
 
 ## 11. Still to be answered by the owner
 1. Approval of this design, with the **(my call)** items.
-2. May EPM and the Karjat portal be changed to check the portal tick? Which repo holds EPM?
-3. Is the editor login shared by the shift? The design assumes yes and asks the operator's name on saving.
-4. After the move, should Karjat's Google Sheet and Google Form still be kept in step? If yes, the sheet sync must be carried over before the old portal stops.
-5. The first new substation, with the details of section 3.
-6. For Karjat, before it is set up here: sectionalisers, multiplying factors, the usual TBC setting of each feeder, and the division responsible for each line. From its bay list, 400 kV looks like one and a half breaker and 220 kV two main and one transfer; this is not confirmed.
+2. Permission to change the sign-in and access checks of EPM (`Proposal-Management-`), the Karjat portal (`energy-audit`) and their shared database.
+3. Before Karjat moves here: whether its Google Sheet and Form stay in step, its sectionalisers, multiplying factors, usual TBC setting of each feeder, and the division of each line.
 
 ## 12. Moving Karjat and closing the old portal
 1. **Until the move:** Karjat's staff enter readings only in the Karjat portal. This portal reads Karjat's data **view only**, so there is never a second place to enter the same reading **(my call)**.
