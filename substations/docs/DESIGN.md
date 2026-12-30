@@ -1,6 +1,6 @@
 # Many substations, uploads, line losses and divisions – design
 
-Status: **revised 30-Dec-2026, waiting for approval as a whole.** The owner has settled the points marked (owner). Items marked **(my call)** were proposed by Claude and still need a yes.
+Status: **approved by the owner on 30-Dec-2026.** Themes (section 13) were added the same day at the owner's request; their "(my call)" items are still to be confirmed. The owner has settled the points marked (owner). Items marked **(my call)** were proposed by Claude and still need a yes.
 
 ## 1. Purpose
 Any substation can use this portal for its energy audit. The admin only approves or creates the substation name; its editor does the whole setup, and its staff upload old data and enter new readings, and losses are seen for substations, connecting lines and divisions.
@@ -166,18 +166,19 @@ The Downloads page is renamed **Download and Upload**, with two sections. Downlo
 ## 10. Order of work
 1. **Shared sign-in** for EPM, the Karjat portal and this one: tested on a copy, backup taken, then EPM and Karjat are switched together. Needs the owner's yes before anything live changes.
 2. **Stored layout** in place of the fixed Karjat list, on made-up data. The Karjat layout is kept as a test layout. Then this portal's own database schema and access.
-3. **Substation request and setup,** entry, losses, TBC settings and reports.
-4. **Download and Upload.**
-5. **Connecting lines,** far-end readings and T-off.
-6. **Divisions.**
+3. **Themes** (section 13), before new pages are made, so that every new page follows them.
+4. **Substation request and setup,** entry, losses, TBC settings and reports.
+5. **Download and Upload.**
+6. **Connecting lines,** far-end readings and T-off.
+7. **Divisions.**
 
 Access comes before real data, so no substation's readings are stored before they are protected.
 
 **Tests at every step:** with the Karjat test layout, all losses, checks and reports must equal those of the Karjat portal on the same made-up readings, for days with no blank reading. Also tested: a 220/132/33 kV substation with PTRs and TBC, a 400 kV one and a half breaker one, and a small single-bus one with a T-off line.
 
 ## 11. Still to be answered by the owner
-1. Approval of this design, with the **(my call)** items.
-2. Permission to change the sign-in and access checks of EPM (`Proposal-Management-`), the Karjat portal (`energy-audit`) and their shared database.
+1. A separate yes before the shared sign-in goes live in EPM and the Karjat portal. Preparing it on a copy is approved.
+2. The **(my call)** items of section 13.
 3. Before Karjat moves here: whether its Google Sheet and Form stay in step, its sectionalisers, multiplying factors, usual TBC setting of each feeder, and the division of each line.
 
 ## 12. Moving Karjat and closing the old portal
@@ -188,3 +189,19 @@ Access comes before real data, so no substation's readings are stored before the
 5. **Close the old portal** only when the owner says so. Its address then sends people here, and a full backup of its data is kept.
 
 Until step 4, nothing done for this portal may change the Karjat database tables, functions, Google Sheet sync or shared sign-in in a way that stops the Karjat portal or EPM.
+
+## 13. Themes
+- **All 50 themes of the diagnostic portal** can be chosen from a Theme button (owner). The present light look stays the default, and present dark stays available.
+- A theme changes colours, fonts, corners, shadows, spacing, table style and buttons. The diagnostic portal's animated top scenes are not brought in, so that entry pages stay quick **(my call)**.
+- The choice is saved for the user and follows them to another device.
+- The menu shows each theme as a small sample with its name, with search and a **Back to standard** button.
+
+**Everything must be readable (owner)**
+- Text, links, button text and status words have a contrast of at least 4.5 : 1 on every background they appear on. Lines of graphs, icons and input borders have at least 3 : 1.
+- As they are, 43 of the 50 miss this somewhere, mostly status colours on tinted panels. A shade that misses is darkened or lightened by itself until it passes; the theme keeps its character.
+- Text is never below 15 px. Decorative fonts are used only for page titles; readings always use a clear number font with equal-width digits.
+- Good, warning and bad keep their green, amber and orange-red meaning in every theme, and always have a word or icon as well.
+- R, Y and B phase colours and voltage colours of the diagram do not change meaning.
+- **Reports, Excel and PDF do not follow the theme,** so a printed report always looks the same.
+- "Clay works" and "Pixar 3D" share one palette by mistake in the diagnostic portal. Here each gets its own.
+- **Test:** every page in every theme, on phone and desktop, is measured for contrast, cut-off text and sideways scrolling. A theme that fails is not offered.
