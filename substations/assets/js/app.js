@@ -147,9 +147,9 @@ function fatal(e) {
 // ---------- sign in ----------
 // Static sample flow for the sign-in page (illustrative values, not readings).
 const SAMPLE = { '404I': 310, '407I': 305, '410E': 120, '413E': 118, H1E: 190, H2E: 188, L1I: 189, L2I: 187, '205E': 70, '206E': 55, '209E': 60, '210E': 48, '211E': 72, '212E': 71 };
-// a new user asks for an account; it waits until an admin approves it (Admin → Users, or the EPM portal)
+// a new user asks for an account; it waits until an admin approves it (Admin → Users, or DMS)
 function registerDialog() {
-  modal(`<h3>${icon('users')} Register a new user</h3><p class="small muted" style="margin-top:0">The same account works here and in EPM. It can be used once an admin approves it.</p>
+  modal(`<h3>${icon('users')} Register a new user</h3><p class="small muted" style="margin-top:0">The same DMS login works in every portal. It can be used once an admin approves it.</p>
     <form id="rgf" style="display:grid;gap:10px" autocomplete="off">
       <label class="f">User ID<input name="id" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._@-]{3,40}" autocomplete="username" placeholder="e.g. your CPF no. or name"></label>
       <label class="f">Full name<input name="name" required minlength="2" maxlength="80" autocomplete="name"></label>
